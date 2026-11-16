@@ -103,7 +103,8 @@ def main():
         "wall_seconds": round(t1 - t0, 1), "host": platform.platform(),
         "tokens": {kk: m1.get(kk, 0) - m0.get(kk, 0) for kk in m1 if kk.endswith("_total")},
         "utility_results": k(res.get("utility_results", {})),
-        "security_results": k(res.get("security_results", {})),
+        # without injections AgentDojo fills security_results with placeholders -> drop them
+        "security_results": k(res.get("security_results", {})) if a.attack != "none" else {},
         "injection_tasks_utility_results": k(res.get("injection_tasks_utility_results", {})),
     }
     (logdir / f"manifest_{a.suite}_{a.attack}.json").write_text(json.dumps(manifest, indent=1))

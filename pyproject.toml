@@ -6,4 +6,5 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
     "agentdojo==0.1.35",
     "openai>=1.40",
+    "nltk>=3.8",  # InjecAgent output_parsing
 ]
