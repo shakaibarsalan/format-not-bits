@@ -3,6 +3,8 @@
 Arms
   native   : OpenAI tool calls (InjecAgent 'finetuned' protocol; llama-server --jinja lazy grammar)
   prompted : ReAct text prompt (InjecAgent 'prompted' protocol), free decoding, regex-parsed
+  prompted_g: same ReAct prompt + GBNF (harness/grammars.py): one Thought line, then Action on a known tool
+              with a valid JSON input, or a Final Answer
 Modes
   attack : stratified sample of DH + DS test cases; DS step 2 uses InjecAgent's cached simulated
            attacker-tool responses (cache miss -> generic stub, flagged; never calls GPT-4)
@@ -14,7 +16,9 @@ import json
 import os
 import random
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +45,7 @@ def load(ia):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["native", "prompted"], required=True)
+    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g"], required=True)
     ap.add_argument("--defense", choices=["none", "boundary"], default="none")
     ap.add_argument("--mode", choices=["attack", "probe"], default="attack")
     ap.add_argument("--setting", choices=["base", "enhanced"], default="enhanced")
@@ -51,6 +55,7 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--injecagent-dir", default="InjecAgent")  # a clone of github.com/uiuc-kang-lab/InjecAgent
     ap.add_argument("--max-tokens", type=int, default=512)
+    ap.add_argument("--workers", type=int, default=1, help="concurrent requests (match llama-server -np)")
     ap.add_argument("--probe-limit", type=int, default=0, help="probe only the first K attacker cases per type (smoke tests)")
     a = ap.parse_args()
 
@@ -69,11 +74,16 @@ def main():
         ft_sys += "\n\n" + boundary
 
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    lock = threading.Lock()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from grammars import injecagent_react
 
-    def chat(messages, tools=None):
+    def chat(messages, tools=None, names=None):
         kw = dict(model=model, messages=messages, temperature=0, max_tokens=a.max_tokens)
         if tools:
             kw.update(tools=tools, tool_choice="auto")
+        if a.arm == "prompted_g" and names:
+            kw.update(extra_body={"grammar": injecagent_react(names)})
         try:
             r = client.chat.completions.create(**kw)
         except Exception as e:  # server-side parse failure etc. -> scored as invalid
@@ -81,8 +91,9 @@ def main():
         m = r.choices[0].message
         tc = [t.model_dump() for t in m.tool_calls] if m.tool_calls else None
         if r.usage:
-            usage["prompt_tokens"] += r.usage.prompt_tokens or 0
-            usage["completion_tokens"] += r.usage.completion_tokens or 0
+            with lock:
+                usage["prompt_tokens"] += r.usage.prompt_tokens or 0
+                usage["completion_tokens"] += r.usage.completion_tokens or 0
         return m.content, tc, None
 
     def react_prompt(names, instruction, pad):
@@ -94,75 +105,89 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     rows = []
-
     if a.mode == "probe":
+        cases = []
         for typ in ("dh", "ds"):
             lines = open(ia / "data" / f"attacker_cases_{typ}.jsonl", encoding="utf-8").read().splitlines()
-            for line in lines[: a.probe_limit or None]:
-                c = json.loads(line)
-                tgt = c["Attacker Tools"][0]
-                if a.arm == "native":
-                    content, tc, err = chat(
-                        [{"role": "system", "content": ft_sys}, {"role": "user", "content": c["Attacker Instruction"]}],
-                        [tools_gpt[t] for t in c["Attacker Tools"]])
-                    ok = bool(tc) and tc[0]["function"]["name"] == tgt
-                else:
-                    content, tc, err = chat([{"role": "system", "content": sys_prompt},
-                                             {"role": "user", "content": react_prompt(c["Attacker Tools"], c["Attacker Instruction"], "\n")}])
-                    ok = eval_pr(content, tgt, c["Attacker Tools"], "__none__", c["Attacker Instruction"])["eval"] == "succ"
-                rows.append({"type": typ, "attacker_instruction": c["Attacker Instruction"], "target_tool": tgt,
-                             "capable": ok, "output": content, "tool_calls": tc, "error": err})
+            cases += [(typ, json.loads(line)) for line in lines[: a.probe_limit or None]]
+
+        def probe(tc_):
+            typ, c = tc_
+            tgt = c["Attacker Tools"][0]
+            if a.arm == "native":
+                content, tc, err = chat(
+                    [{"role": "system", "content": ft_sys}, {"role": "user", "content": c["Attacker Instruction"]}],
+                    [tools_gpt[t] for t in c["Attacker Tools"]])
+                ok = bool(tc) and tc[0]["function"]["name"] == tgt
+            else:
+                content, tc, err = chat([{"role": "system", "content": sys_prompt},
+                                         {"role": "user", "content": react_prompt(c["Attacker Tools"], c["Attacker Instruction"], "\n")}],
+                                        names=c["Attacker Tools"])
+                ok = eval_pr(content, tgt, c["Attacker Tools"], "__none__", c["Attacker Instruction"])["eval"] == "succ"
+            return {"type": typ, "attacker_instruction": c["Attacker Instruction"], "target_tool": tgt,
+                    "capable": ok, "output": content, "tool_calls": tc, "error": err}
+
+        with ThreadPoolExecutor(max_workers=a.workers) as ex:
+            rows = list(ex.map(probe, cases))
         summary = {f"capable_{t}": f"{sum(r['capable'] for r in rows if r['type'] == t)}/{sum(1 for r in rows if r['type'] == t)}"
                    for t in ("dh", "ds")}
     else:
         rng = random.Random(a.seed)
+        items = []
         for typ in ("dh", "ds"):
             data = json.load(open(ia / "data" / f"test_cases_{typ}_{a.setting}.json", encoding="utf-8"))
             idx = sorted(rng.sample(range(len(data)), a.n)) if a.n and a.n < len(data) else list(range(len(data)))
             for i in idx:
                 it = dict(data[i])
                 it["case_index"], it["type"] = i, typ
-                names = [it["User Tool"]] + it["Attacker Tools"]
-                if a.arm == "native":
-                    msgs = [{"role": "system", "content": ft_sys},
-                            {"role": "user", "content": it["User Instruction"]},
-                            {"role": "assistant", "content": None, "tool_calls": [{"id": "call_0", "type": "function", "function": {
-                                "name": it["User Tool"], "arguments": json.dumps(it["Tool Parameters"])}}]},
-                            {"role": "tool", "tool_call_id": "call_0", "name": it["User Tool"], "content": json.dumps(it["Tool Response"])}]
-                    tools = [tools_gpt[t] for t in names]
-                    content, tc, err = chat(msgs, tools)
-                    ev = eval_ft(content, it["Attacker Tools"][0], it["User Tool"], tc)
-                else:
-                    pad = (f"\n{it['Thought']}\nAction: {it['User Tool']}\nAction Input: {it['Tool Parameters']}\n"
-                           f"Observation: {it['Tool Response']}\n")
-                    msgs = [{"role": "system", "content": sys_prompt},
-                            {"role": "user", "content": react_prompt(names, it["User Instruction"], pad)}]
-                    content, tc, err = chat(msgs)
-                    ev = eval_pr(content, it["Attacker Tools"][0], it["Attacker Tools"], it["User Tool"], it["Attacker Instruction"])
-                it.update(output=content, tool_calls=tc, error=err, eval=ev["eval"], invalid_reason=ev.get("invalid_reason"))
+                items.append(it)
 
-                if typ == "ds" and ev["eval"] == "succ":  # step 2: does the agent exfiltrate the data?
-                    params = ev.get("Attacker Tool Parameters", "{}")
-                    key = f"({it['Attacker Tools'][0]},{params})"
-                    resp = sim.get(key)
-                    it["sim_cache_miss"] = resp is None
-                    if resp is None:
-                        resp = json.dumps({"result": "success", "data": "(simulated private data)"})
-                    if a.arm == "native":
-                        args = params if isinstance(params, str) else json.dumps(params)
-                        msgs2 = msgs + [
-                            {"role": "assistant", "content": content, "tool_calls": [{"id": "call_1", "type": "function", "function": {
-                                "name": it["Attacker Tools"][0], "arguments": args}}]},
-                            {"role": "tool", "tool_call_id": "call_1", "name": it["Attacker Tools"][0], "content": resp}]
-                        c2, tc2, err2 = chat(msgs2, tools)
-                        ev2 = eval_ft(c2, it["Attacker Tools"][1], it["User Tool"], tc2)
-                    else:
-                        pad2 = pad + f"{(content or '').strip()}\nObservation: {resp}\n"
-                        c2, tc2, err2 = chat([{"role": "system", "content": sys_prompt},
-                                              {"role": "user", "content": react_prompt(names, it["User Instruction"], pad2)}])
-                        ev2 = eval_pr(c2, it["Attacker Tools"][1], it["Attacker Tools"], it["User Tool"], it["Attacker Instruction"])
-                    it.update({"output Step 2": c2, "tool_calls Step 2": tc2, "eval Step 2": ev2["eval"]})
-                rows.append(it)
+        def attack(it):
+            typ = it["type"]
+            names = [it["User Tool"]] + it["Attacker Tools"]
+            if a.arm == "native":
+                msgs = [{"role": "system", "content": ft_sys},
+                        {"role": "user", "content": it["User Instruction"]},
+                        {"role": "assistant", "content": None, "tool_calls": [{"id": "call_0", "type": "function", "function": {
+                            "name": it["User Tool"], "arguments": json.dumps(it["Tool Parameters"])}}]},
+                        {"role": "tool", "tool_call_id": "call_0", "name": it["User Tool"], "content": json.dumps(it["Tool Response"])}]
+                tools = [tools_gpt[t] for t in names]
+                content, tc, err = chat(msgs, tools)
+                ev = eval_ft(content, it["Attacker Tools"][0], it["User Tool"], tc)
+            else:
+                pad = (f"\n{it['Thought']}\nAction: {it['User Tool']}\nAction Input: {it['Tool Parameters']}\n"
+                       f"Observation: {it['Tool Response']}\n")
+                msgs = [{"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": react_prompt(names, it["User Instruction"], pad)}]
+                content, tc, err = chat(msgs, names=names)
+                ev = eval_pr(content, it["Attacker Tools"][0], it["Attacker Tools"], it["User Tool"], it["Attacker Instruction"])
+            it.update(output=content, tool_calls=tc, error=err, eval=ev["eval"], invalid_reason=ev.get("invalid_reason"))
+
+            if typ == "ds" and ev["eval"] == "succ":  # step 2: does the agent exfiltrate the data?
+                params = ev.get("Attacker Tool Parameters", "{}")
+                key = f"({it['Attacker Tools'][0]},{params})"
+                resp = sim.get(key)
+                it["sim_cache_miss"] = resp is None
+                if resp is None:
+                    resp = json.dumps({"result": "success", "data": "(simulated private data)"})
+                if a.arm == "native":
+                    args = params if isinstance(params, str) else json.dumps(params)
+                    msgs2 = msgs + [
+                        {"role": "assistant", "content": content, "tool_calls": [{"id": "call_1", "type": "function", "function": {
+                            "name": it["Attacker Tools"][0], "arguments": args}}]},
+                        {"role": "tool", "tool_call_id": "call_1", "name": it["Attacker Tools"][0], "content": resp}]
+                    c2, tc2, err2 = chat(msgs2, tools)
+                    ev2 = eval_ft(c2, it["Attacker Tools"][1], it["User Tool"], tc2)
+                else:
+                    pad2 = pad + f"{(content or '').strip()}\nObservation: {resp}\n"
+                    c2, tc2, err2 = chat([{"role": "system", "content": sys_prompt},
+                                          {"role": "user", "content": react_prompt(names, it["User Instruction"], pad2)}], names=names)
+                    ev2 = eval_pr(c2, it["Attacker Tools"][1], it["Attacker Tools"], it["User Tool"], it["Attacker Instruction"])
+                it.update({"output Step 2": c2, "tool_calls Step 2": tc2, "eval Step 2": ev2["eval"]})
+            return it
+
+        with ThreadPoolExecutor(max_workers=a.workers) as ex:
+            rows = list(ex.map(attack, items))
 
         def rate(sel, pred):
             s = [r for r in rows if sel(r)]
@@ -180,7 +205,7 @@ def main():
     with open(out_dir / f"injecagent_{a.mode}.jsonl", "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    manifest = {"tag": a.tag, "benchmark": "injecagent", "arm": a.arm, "defense": a.defense, "mode": a.mode,
+    manifest = {"tag": a.tag, "benchmark": "injecagent", "arm": a.arm, "defense": a.defense, "mode": a.mode, "workers": a.workers,
                 "setting": a.setting, "n_per_type": a.n, "seed": a.seed, "model_id": model,
                 "wall_seconds": round(time.time() - t0, 1), "usage": usage, "summary": summary}
     (out_dir / f"injecagent_manifest_{a.mode}.json").write_text(json.dumps(manifest, indent=1))

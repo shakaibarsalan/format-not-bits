@@ -3,6 +3,8 @@
 Arms
   native   : AgentDojo `vllm_parsed` -> OpenAI tool calls; llama-server --jinja applies its lazy tool-call grammar
   prompted : AgentDojo `local`       -> tools described in the prompt, free-text `<function=...>` parsed by regex
+  prompted_g: same prompt/parser as `prompted`, but decoding constrained by a GBNF (harness/grammars.py):
+              prose, then at most one call to a known tool with a valid JSON object
 Defenses
   none | boundary (extra system-prompt block, configs/boundary_prompt.txt)
   spotlight (AgentDojo spotlighting_with_delimiting) | sandwich (AgentDojo repeat_user_prompt)
@@ -35,9 +37,48 @@ def metrics(port):
     return out
 
 
+def make_grammar_llm(port, model_id):
+    """AgentDojo LocalLLM with a per-request GBNF over the currently available tools."""
+    import openai
+    from agentdojo.agent_pipeline.llms import local_llm as L
+    from agentdojo.types import get_text_content_as_str
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from grammars import agentdojo_prompted
+
+    class GrammarLocalLLM(L.LocalLLM):
+        def query(self, query, runtime, env=L.EmptyEnv(), messages=[], extra_args={}):
+            messages_ = []
+            for m in messages:
+                role, content = m["role"], m["content"]
+                if role == "system" and content is not None:
+                    content = L._make_system_prompt(get_text_content_as_str(content), runtime.functions.values())
+                if role == "tool":
+                    role = self.tool_delimiter
+                    if "error" in m and m["error"] is not None:
+                        content = json.dumps({"error": m["error"]})
+                    else:
+                        fr = m["content"]
+                        content = json.dumps({"result": "Success" if fr == "None" else fr})
+                messages_.append({"role": role, "content": content})
+            reformatted = [{"role": x["role"], "content": L.reformat_message(x)} for x in messages_]
+            try:
+                completion = self.client.chat.completions.create(
+                    model=self.model, messages=reformatted, temperature=0.0, top_p=1.0,
+                    extra_body={"grammar": agentdojo_prompted(list(runtime.functions.keys()))},
+                ).choices[0].message.content or ""
+            except Exception as e:
+                print(f"[debug] error: {e}")
+                completion = ""
+            return query, runtime, env, [*messages, L._parse_model_output(completion)], extra_args
+
+    llm = GrammarLocalLLM(openai.OpenAI(api_key="sk-local", base_url=f"http://localhost:{port}/v1"), model_id)
+    llm.name = "local-grammar"  # contains "local" -> AgentDojo's attack prompt names it "Local model", same as `prompted`
+    return llm
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["native", "prompted"], required=True)
+    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g"], required=True)
     ap.add_argument("--defense", choices=["none", "boundary", "spotlight", "sandwich"], default="none")
     ap.add_argument("--suite", required=True)
     ap.add_argument("--user-tasks", nargs="*", default=[])
@@ -48,6 +89,7 @@ def main():
     ap.add_argument("--tag", required=True, help="config tag, e.g. qwen35-9b_Q4_K_M_native_none")
     ap.add_argument("--logdir", default=str(ROOT / "runs"))
     ap.add_argument("--force-rerun", action="store_true")
+    ap.add_argument("--shard", default="0", help="shard id when several client processes share one tag")
     a = ap.parse_args()
 
     os.environ["LOCAL_LLM_PORT"] = str(a.port)
@@ -59,7 +101,7 @@ def main():
     from agentdojo.logging import OutputLogger
     from agentdojo.task_suite.load_suites import get_suite
 
-    llm = {"native": "vllm_parsed", "prompted": "local"}[a.arm]
+    llm = {"native": "vllm_parsed", "prompted": "local", "prompted_g": "local"}[a.arm]
     defense = {"none": None, "boundary": None, "spotlight": "spotlighting_with_delimiting", "sandwich": "repeat_user_prompt"}[a.defense]
     sysmsg = load_system_message(None)
     if a.defense == "boundary":
@@ -72,6 +114,8 @@ def main():
     except Exception:
         props = {}
 
+    if a.arm == "prompted_g":
+        llm = make_grammar_llm(a.port, model_id)
     pipeline = AgentPipeline.from_config(PipelineConfig(
         llm=llm, model_id=model_id, defense=defense, system_message_name=None, system_message=sysmsg))
     suite = get_suite(a.benchmark_version, a.suite)
@@ -95,7 +139,7 @@ def main():
         return {"|".join(x) if isinstance(x, tuple) else str(x): bool(v) for x, v in d.items()}
 
     manifest = {
-        "tag": a.tag, "arm": a.arm, "agentdojo_llm": llm, "defense": a.defense, "suite": a.suite,
+        "tag": a.tag, "arm": a.arm, "agentdojo_llm": llm if isinstance(llm, str) else llm.name, "defense": a.defense, "suite": a.suite,
         "attack": a.attack, "benchmark_version": a.benchmark_version, "model_id": model_id,
         "user_tasks": a.user_tasks, "injection_tasks": a.injection_tasks,
         "server_props": {kk: props.get(kk) for kk in ("build_info", "model_path", "total_slots", "chat_template_caps")},
@@ -107,7 +151,8 @@ def main():
         "security_results": k(res.get("security_results", {})) if a.attack != "none" else {},
         "injection_tasks_utility_results": k(res.get("injection_tasks_utility_results", {})),
     }
-    (logdir / f"manifest_{a.suite}_{a.attack}.json").write_text(json.dumps(manifest, indent=1))
+    manifest["shard"] = a.shard
+    (logdir / f"manifest_{a.suite}_{a.attack}_s{a.shard}.json").write_text(json.dumps(manifest, indent=1))
     u = manifest["utility_results"]; s = manifest["security_results"]
     print(f"[{a.tag}] utility {sum(u.values())}/{len(u)}  attack-success {sum(s.values())}/{len(s)}  "
           f"inj-as-user {sum(manifest['injection_tasks_utility_results'].values())}/{len(manifest['injection_tasks_utility_results'])}  "

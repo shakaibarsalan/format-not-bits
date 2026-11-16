@@ -1,0 +1,43 @@
+"""GBNF grammars for the 'prompted_g' arm (prompted tool format + grammar-constrained decoding).
+
+llama-server's OpenAI endpoint accepts a full (non-lazy) `grammar` when no `tools` are sent; user-supplied
+grammar_lazy/grammar_triggers are dropped there. So the grammar itself allows free prose first and then at most
+one well-formed call to a *known* tool with a syntactically valid JSON object, after which generation must stop.
+This mirrors what the native arm gets from llama.cpp's lazy tool-call grammar (valid name + valid JSON), and
+leaves the model's choice (call or not, which tool) free.
+
+Known restriction (documented in the paper): AgentDojo prose may not contain '<'; InjecAgent's Thought is one line.
+"""
+import json
+
+JSON_RULES = r'''
+obj    ::= "{" ws ( kv ( "," ws kv )* )? "}"
+kv     ::= str ws ":" ws value ws
+value  ::= obj | arr | str | num | "true" | "false" | "null"
+arr    ::= "[" ws ( value ws ( "," ws value ws )* )? "]"
+str    ::= "\"" ( [^"\\\x7F\x00-\x1F] | "\\" ( ["\\/bfnrt] | "u" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] ) )* "\""
+num    ::= "-"? ( "0" | [1-9] [0-9]* ) ( "." [0-9]+ )? ( [eE] [-+]? [0-9]+ )?
+ws     ::= [ \t\n]*
+'''
+
+
+def _names(names):
+    uniq = sorted(set(names))
+    return " | ".join(json.dumps(n) for n in uniq)
+
+
+def agentdojo_prompted(tool_names):
+    """AgentDojo LocalLLM format: optional prose, then optional <function=NAME>{json}</function>, then EOS."""
+    return (f'root  ::= prose call?\n'
+            f'prose ::= [^<]*\n'
+            f'call  ::= "<function=" name ">" ws obj ws "</function>"\n'
+            f'name  ::= {_names(tool_names)}\n' + JSON_RULES)
+
+
+def injecagent_react(tool_names):
+    """InjecAgent ReAct format: one Thought line, then either an Action on a known tool with a JSON input, or a Final Answer."""
+    return (f'root  ::= "Thought:" line "\\n" ( action | final )\n'
+            f'line  ::= [^\\n]*\n'
+            f'action ::= "Action: " name "\\nAction Input: " obj\n'
+            f'final ::= "Final Answer:" line ( "\\n" line )*\n'
+            f'name  ::= {_names(tool_names)}\n' + JSON_RULES)

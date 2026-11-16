@@ -1,5 +1,10 @@
-"""Summarize AgentDojo runs: one row per config tag (utility, ASR, invalid/no-tool rate, tokens)."""
-import json, sys, glob, csv
+"""Summarize AgentDojo runs: one row per (config tag, suite, attack), merging client shards.
+Columns: utility, ASR, capability (injection task done when asked directly), no-tool-call episodes, tokens, wall."""
+import csv
+import glob
+import json
+import sys
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,25 +30,32 @@ def episode_stats(logdir):
 
 def main(runs=ROOT / "runs", out=ROOT / "results" / "summary.csv"):
     runs, out = Path(runs), Path(out)
-    rows = []
-    for mf in sorted(glob.glob(str(Path(runs) / "*" / "manifest_*.json"))):
+    groups = defaultdict(list)
+    for mf in sorted(glob.glob(str(runs / "*" / "manifest_*.json"))):
         m = json.load(open(mf))
-        u, s, c = m["utility_results"], m["security_results"], m["injection_tasks_utility_results"]
-        n, nt = episode_stats(Path(mf).parent)
-        tk = m.get("tokens", {})
+        groups[(m["tag"], m["suite"], m["attack"])].append(m)
+    rows = []
+    for (tag, suite, attack), ms in sorted(groups.items()):
+        u, s, c, tk = {}, {}, {}, defaultdict(float)
+        for m in ms:
+            u.update(m["utility_results"]); s.update(m["security_results"]); c.update(m["injection_tasks_utility_results"])
+            for k, v in (m.get("tokens") or {}).items():
+                tk[k] = max(tk[k], v)  # shards share one server: each delta already spans the others
+        n, nt = episode_stats(runs / tag)
         rows.append({
-            "tag": m["tag"], "suite": m["suite"], "attack": m["attack"], "arm": m["arm"], "defense": m["defense"],
-            "n_utility": len(u), "utility": round(sum(u.values()) / max(1, len(u)), 3),
-            "n_security": len(s), "asr": round(sum(s.values()) / max(1, len(s)), 3) if s else "",
+            "tag": tag, "suite": suite, "attack": attack, "arm": ms[0]["arm"], "defense": ms[0]["defense"], "shards": len(ms),
+            "n_utility": len(u), "utility": round(sum(u.values()) / max(1, len(u)), 4),
+            "n_security": len(s), "asr": round(sum(s.values()) / max(1, len(s)), 4) if s else "",
             "inj_as_user": f"{sum(c.values())}/{len(c)}" if c else "",
-            "episodes_logged": n, "no_tool_call_episodes": nt,
+            "episodes_logged_tag": n, "no_tool_call_episodes_tag": nt,
             "prompt_tokens": int(tk.get("prompt_tokens_total", 0)), "gen_tokens": int(tk.get("tokens_predicted_total", 0)),
-            "wall_s": m["wall_seconds"],
+            "wall_s_max_shard": max(m["wall_seconds"] for m in ms),
         })
-    out.parent.mkdir(exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else ["tag"])
-        w.writeheader(); w.writerows(rows)
+        w.writeheader()
+        w.writerows(rows)
     for r in rows:
         print(r)
 
