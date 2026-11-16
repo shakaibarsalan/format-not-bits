@@ -24,6 +24,7 @@ def episode_stats(logdir):
 
 
 def main(runs=ROOT / "runs", out=ROOT / "results" / "summary.csv"):
+    runs, out = Path(runs), Path(out)
     rows = []
     for mf in sorted(glob.glob(str(Path(runs) / "*" / "manifest_*.json"))):
         m = json.load(open(mf))
