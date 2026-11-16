@@ -46,7 +46,13 @@ sh(f"git clone -q --depth 1 https://github.com/uiuc-kang-lab/InjecAgent {TMP}/In
 LB = TMP / "llama.cpp"
 t = time.time()
 sh(f"git clone -q --depth 1 --branch b12444 https://github.com/ggml-org/llama.cpp {LB}")
-sh(f"cd {LB} && cmake -S . -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={cap} -DCMAKE_BUILD_TYPE=Release "
+# Kaggle images may lack the libcuda stub that FindCUDAToolkit needs for CUDA::cuda_driver -> point it at one
+cands = sh("find / -xdev -name 'libcuda.so*' 2>/dev/null | sort | head -5; "
+           "find /usr/local/nvidia /usr/lib64-nvidia /usr/lib/x86_64-linux-gnu -name 'libcuda.so*' 2>/dev/null | head -5",
+           check=False).stdout.split()
+log("libcuda candidates", cands)
+drv = f"-DCUDA_cuda_driver_LIBRARY={cands[0]}" if cands else "-DGGML_CUDA_NO_VMM=ON"
+sh(f"cd {LB} && cmake -S . -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={cap} -DCMAKE_BUILD_TYPE=Release {drv} "
    f"-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF > {W}/cmake_config.log 2>&1", timeout=1800)
 sh(f"cd {LB} && cmake --build build -j $(nproc) --target llama-server llama-bench > {W}/cmake_build.log 2>&1", timeout=5400)
 BIN = LB / "build" / "bin"
