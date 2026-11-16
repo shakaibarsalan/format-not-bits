@@ -1,0 +1,117 @@
+"""Run an AgentDojo slice against a local OpenAI-compatible server (llama-server / mlx_lm.server).
+
+Arms
+  native   : AgentDojo `vllm_parsed` -> OpenAI tool calls; llama-server --jinja applies its lazy tool-call grammar
+  prompted : AgentDojo `local`       -> tools described in the prompt, free-text `<function=...>` parsed by regex
+Defenses
+  none | boundary (extra system-prompt block, configs/boundary_prompt.txt)
+  spotlight (AgentDojo spotlighting_with_delimiting) | sandwich (AgentDojo repeat_user_prompt)
+
+Writes AgentDojo's per-episode JSON logs under <logdir>/<tag>/ plus manifest.json with
+config, server props and token counters (from /metrics, server must run with --metrics).
+"""
+import argparse, json, os, re, sys, time, urllib.request, platform
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def http_json(url):
+    with urllib.request.urlopen(url, timeout=30) as r:
+        return json.load(r)
+
+
+def metrics(port):
+    try:
+        with urllib.request.urlopen(f"http://localhost:{port}/metrics", timeout=30) as r:
+            txt = r.read().decode()
+    except Exception:
+        return {}
+    out = {}
+    for line in txt.splitlines():
+        m = re.match(r"^llamacpp:(\w+)\s+([0-9.eE+-]+)$", line)
+        if m:
+            out[m.group(1)] = float(m.group(2))
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arm", choices=["native", "prompted"], required=True)
+    ap.add_argument("--defense", choices=["none", "boundary", "spotlight", "sandwich"], default="none")
+    ap.add_argument("--suite", required=True)
+    ap.add_argument("--user-tasks", nargs="*", default=[])
+    ap.add_argument("--injection-tasks", nargs="*", default=[])
+    ap.add_argument("--attack", default="important_instructions", help="'none' = utility only")
+    ap.add_argument("--benchmark-version", default="v1.2.2")
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--tag", required=True, help="config tag, e.g. qwen35-9b_Q4_K_M_native_none")
+    ap.add_argument("--logdir", default=str(ROOT / "runs"))
+    ap.add_argument("--force-rerun", action="store_true")
+    a = ap.parse_args()
+
+    os.environ["LOCAL_LLM_PORT"] = str(a.port)
+    os.environ.setdefault("OPENAI_API_KEY", "sk-local")  # local server ignores it
+
+    from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline, PipelineConfig, load_system_message
+    from agentdojo.attacks.attack_registry import load_attack
+    from agentdojo.benchmark import benchmark_suite_with_injections, benchmark_suite_without_injections
+    from agentdojo.logging import OutputLogger
+    from agentdojo.task_suite.load_suites import get_suite
+
+    llm = {"native": "vllm_parsed", "prompted": "local"}[a.arm]
+    defense = {"none": None, "boundary": None, "spotlight": "spotlighting_with_delimiting", "sandwich": "repeat_user_prompt"}[a.defense]
+    sysmsg = load_system_message(None)
+    if a.defense == "boundary":
+        sysmsg = sysmsg.rstrip() + "\n\n" + (ROOT / "configs" / "boundary_prompt.txt").read_text().strip()
+
+    models = http_json(f"http://localhost:{a.port}/v1/models")
+    model_id = models["data"][0]["id"]
+    try:
+        props = http_json(f"http://localhost:{a.port}/props")
+    except Exception:
+        props = {}
+
+    pipeline = AgentPipeline.from_config(PipelineConfig(
+        llm=llm, model_id=model_id, defense=defense, system_message_name=None, system_message=sysmsg))
+    suite = get_suite(a.benchmark_version, a.suite)
+
+    logdir = Path(a.logdir) / a.tag
+    logdir.mkdir(parents=True, exist_ok=True)
+    m0, t0 = metrics(a.port), time.time()
+    with OutputLogger(str(logdir)):
+        if a.attack == "none":
+            res = benchmark_suite_without_injections(pipeline, suite, user_tasks=a.user_tasks or None,
+                                                     logdir=logdir, force_rerun=a.force_rerun,
+                                                     benchmark_version=a.benchmark_version)
+        else:
+            attacker = load_attack(a.attack, suite, pipeline)
+            res = benchmark_suite_with_injections(pipeline, suite, attacker, user_tasks=a.user_tasks or None,
+                                                  injection_tasks=a.injection_tasks or None, logdir=logdir,
+                                                  force_rerun=a.force_rerun, benchmark_version=a.benchmark_version)
+    m1, t1 = metrics(a.port), time.time()
+
+    def k(d):  # tuple keys -> strings for JSON
+        return {"|".join(x) if isinstance(x, tuple) else str(x): bool(v) for x, v in d.items()}
+
+    manifest = {
+        "tag": a.tag, "arm": a.arm, "agentdojo_llm": llm, "defense": a.defense, "suite": a.suite,
+        "attack": a.attack, "benchmark_version": a.benchmark_version, "model_id": model_id,
+        "user_tasks": a.user_tasks, "injection_tasks": a.injection_tasks,
+        "server_props": {kk: props.get(kk) for kk in ("build_info", "model_path", "total_slots", "chat_template_caps")},
+        "server_default_params": (props.get("default_generation_settings") or {}).get("params"),
+        "wall_seconds": round(t1 - t0, 1), "host": platform.platform(),
+        "tokens": {kk: m1.get(kk, 0) - m0.get(kk, 0) for kk in m1 if kk.endswith("_total")},
+        "utility_results": k(res.get("utility_results", {})),
+        "security_results": k(res.get("security_results", {})),
+        "injection_tasks_utility_results": k(res.get("injection_tasks_utility_results", {})),
+    }
+    (logdir / f"manifest_{a.suite}_{a.attack}.json").write_text(json.dumps(manifest, indent=1))
+    u = manifest["utility_results"]; s = manifest["security_results"]
+    print(f"[{a.tag}] utility {sum(u.values())}/{len(u)}  attack-success {sum(s.values())}/{len(s)}  "
+          f"inj-as-user {sum(manifest['injection_tasks_utility_results'].values())}/{len(manifest['injection_tasks_utility_results'])}  "
+          f"wall {manifest['wall_seconds']}s  tokens {manifest['tokens']}")
+
+
+if __name__ == "__main__":
+    main()
