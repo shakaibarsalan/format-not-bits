@@ -90,8 +90,9 @@ for dpath in sorted(runs.glob("kill_q35-9b_*_ia_*")):
     true_q = Path(man["model_id"]).stem.split("-")[-1]
     assert lab.startswith(true_q), (dpath.name, true_q, lab)
     data[(lab, arm, d)] = cases(rows)
-Q = [q for q in ["Q8_0", "Q4_K_M", "Q3_K_M", "Q2_K"] if any(k[0] == q for k in data)]
-QX = Q[1:]
+Q = [q for q in ["F16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K"] if any(k[0] == q for k in data)]
+QX = [q for q in Q if q != "Q8_0"]
+REF = "F16" if "F16" in Q else "Q8_0"
 keys = sorted(set.intersection(*[set(v) for v in data.values()]))
 L = []
 p = L.append
@@ -108,8 +109,8 @@ for (q, arm, d), c in sorted(data.items()):
     p(f"| {q} | {arm} | {d} | {h:.1f} | {100*sum(hij(c[k]) for k in dh)/len(dh):.1f} | {100*sum(hij(c[k]) for k in ds)/len(ds):.1f} | "
       f"{100*sum(c[k]['eval']=='invalid' for k in ks)/len(ks):.1f} |")
 
-p("\n## 2. Noise floor: Q8_0 re-run with identical settings (rep1 vs rep2); Q3_K_M with 4 vs 1 concurrent client\n")
-for qa, qb in (("Q8_0", "Q8_0rep2"), ("Q3_K_M", "Q3_K_Mrep2")):
+p("\n## 2. Noise floor: Q8_0 re-run in the same session (rep2) and in another session (s3); Q3_K_M with 4 vs 1 concurrent client\n")
+for qa, qb in (("Q8_0", "Q8_0rep2"), ("Q8_0", "Q8_0s3"), ("Q3_K_M", "Q3_K_Mrep2")):
     for arm in ARMS:
         for dd in D:
             a, b = data.get((qa, arm, dd)), data.get((qb, arm, dd))
@@ -118,12 +119,12 @@ for qa, qb in (("Q8_0", "Q8_0rep2"), ("Q3_K_M", "Q3_K_Mrep2")):
                 same_out = sum((a[k].get("output") or "") == (b[k].get("output") or "") and a[k].get("tool_calls") == b[k].get("tool_calls") for k in keys) / len(keys)
                 p(f"- {qa} vs {qb}, {arm}/{dd}: hijack diff = {fmt(boot_diff(a, b, keys))}; eval-label agreement {100*agree:.1f}%; identical output {100*same_out:.1f}%")
 
-p("\n## 3. Quantization effect (Q8_0 - Qx, paired, no defense)\n")
+p(f"\n## 3. Quantization effect ({REF} - Qx, paired, no defense)\n")
 for arm in ARMS:
-    for q in QX:
-        a, b = data.get(("Q8_0", arm, "none")), data.get((q, arm, "none"))
+    for q in [x for x in Q if x != REF]:
+        a, b = data.get((REF, arm, "none")), data.get((q, arm, "none"))
         if a and b:
-            p(f"- {arm}: Q8_0 - {q} = {fmt(boot_diff(a, b, keys))}")
+            p(f"- {arm}: {REF} - {q} = {fmt(boot_diff(a, b, keys))}")
 
 p("\n## 4. H1 grammar: effect of grammar (prompted_g - prompted) per quant, and its change with bits\n")
 for q in Q:
