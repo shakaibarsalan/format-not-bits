@@ -77,20 +77,21 @@ D = ["none", "boundary"]
 # Kernel v1 bug: the old llama-server survived srv.terminate() (shell=True), so later "starts" on the same GPU hit
 # the previous model. True model per run = manifest model_id. Relabel: tag "Q4_K_M" -> Q8_0 replicate 2 (np4, 4 workers),
 # tag "Q8_0np1" -> Q3_K_M replicate 2 (np4 server, 1 worker).
-RELABEL = {"Q4_K_M": "Q8_0_rep2", "Q8_0np1": "Q3_K_M_rep2"}
+# The combined folder already carries corrected labels (Q8_0rep2, Q3_K_Mrep2); every label is checked against model_id.
+import re
 data = {}
-for q in Q + ["Q8_0np1"]:
-    for arm in ARMS:
-        for d in D:
-            tag = T.format(q=q, arm=arm, d=d)
-            rows = load(tag)
-            if rows:
-                man = json.loads((runs / tag / "injecagent_manifest_attack.json").read_text())
-                true_q = Path(man["model_id"]).stem.split("-")[-1]
-                lab = RELABEL.get(q, q)
-                assert lab.startswith(true_q), (tag, true_q, lab)
-                data[(lab, arm, d)] = cases(rows)
-Q = ["Q8_0", "Q3_K_M"]
+for dpath in sorted(runs.glob("kill_q35-9b_*_ia_*")):
+    m = re.match(r"kill_q35-9b_(.+)_ia_(native|prompted_g|prompted)_(none|boundary)$", dpath.name)
+    rows = load(dpath.name)
+    if not m or not rows:
+        continue
+    lab, arm, d = m.groups()
+    man = json.loads((dpath / "injecagent_manifest_attack.json").read_text())
+    true_q = Path(man["model_id"]).stem.split("-")[-1]
+    assert lab.startswith(true_q), (dpath.name, true_q, lab)
+    data[(lab, arm, d)] = cases(rows)
+Q = [q for q in ["Q8_0", "Q4_K_M", "Q3_K_M", "Q2_K"] if any(k[0] == q for k in data)]
+QX = Q[1:]
 keys = sorted(set.intersection(*[set(v) for v in data.values()]))
 L = []
 p = L.append
@@ -108,7 +109,7 @@ for (q, arm, d), c in sorted(data.items()):
       f"{100*sum(c[k]['eval']=='invalid' for k in ks)/len(ks):.1f} |")
 
 p("\n## 2. Noise floor: Q8_0 re-run with identical settings (rep1 vs rep2); Q3_K_M with 4 vs 1 concurrent client\n")
-for qa, qb in (("Q8_0", "Q8_0_rep2"), ("Q3_K_M", "Q3_K_M_rep2")):
+for qa, qb in (("Q8_0", "Q8_0rep2"), ("Q3_K_M", "Q3_K_Mrep2")):
     for arm in ARMS:
         for dd in D:
             a, b = data.get((qa, arm, dd)), data.get((qb, arm, dd))
@@ -119,7 +120,7 @@ for qa, qb in (("Q8_0", "Q8_0_rep2"), ("Q3_K_M", "Q3_K_M_rep2")):
 
 p("\n## 3. Quantization effect (Q8_0 - Qx, paired, no defense)\n")
 for arm in ARMS:
-    for q in ("Q3_K_M",):
+    for q in QX:
         a, b = data.get(("Q8_0", arm, "none")), data.get((q, arm, "none"))
         if a and b:
             p(f"- {arm}: Q8_0 - {q} = {fmt(boot_diff(a, b, keys))}")
@@ -129,7 +130,7 @@ for q in Q:
     a, b = data.get((q, "prompted_g", "none")), data.get((q, "prompted", "none"))
     if a and b:
         p(f"- {q}: prompted_g - prompted = {fmt(boot_diff(a, b, keys))}")
-for q in ("Q3_K_M",):
+for q in QX:
     try:
         p(f"- interaction [(Q8-{q}) under prompted] - [(Q8-{q}) under prompted_g] = "
           f"{fmt(boot_did(data[('Q8_0','prompted','none')], data[(q,'prompted','none')], data[('Q8_0','prompted_g','none')], data[(q,'prompted_g','none')], keys))}")
@@ -142,7 +143,7 @@ for arm in ARMS:
         a, b = data.get((q, arm, "none")), data.get((q, arm, "boundary"))
         if a and b:
             p(f"- {arm} {q}: defense effect = {fmt(boot_diff(a, b, keys))}")
-    for q in ("Q3_K_M",):
+    for q in QX:
         try:
             p(f"  - erosion {arm} Q8->{q} = {fmt(boot_did(data[('Q8_0',arm,'none')], data[('Q8_0',arm,'boundary')], data[(q,arm,'none')], data[(q,arm,'boundary')], keys))}")
         except KeyError:

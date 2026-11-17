@@ -9,6 +9,9 @@ from pathlib import Path
 
 MODE = "__MODE__"
 QUANTS = json.loads('__QUANTS__')  # e.g. ["Q8_0", "Q3_K_M"]
+DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
+FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
+NP1_NOISE = "__NP1__" == "1"
 DEADLINE_S = 11.0 * 3600
 W = Path("/kaggle/working"); TMP = Path("/kaggle/tmp"); TMP.mkdir(exist_ok=True)
 FB = TMP / "fb"; T0 = time.time()
@@ -80,7 +83,7 @@ sh(f"cd {TMP}/llcpu && cmake -S . -B build -DGGML_CUDA=OFF -DGGML_NATIVE=ON -DCM
 QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
 MD = TMP / "models"; MD.mkdir(exist_ok=True)
 sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('unsloth/Qwen3.5-9B-GGUF','Qwen3.5-9B-BF16.gguf',local_dir='{MD}')\"", timeout=3600)
-for q in QUANTS:
+for q in QUANTS + ([FULL] if FULL != "none" else []):
     sh(f"{QBIN} {MD}/Qwen3.5-9B-BF16.gguf {MD}/qwen35-9b-{q}.gguf {q} $(nproc) > {W}/quantize_{q}.log 2>&1", timeout=3600)
 (MD / "Qwen3.5-9B-BF16.gguf").unlink()
 log("ladder built in", round((time.time() - t) / 60, 1), "min:", sh(f"ls -la {MD}").stdout)
@@ -171,7 +174,7 @@ def ia_jobs(q, port, workers):
     base = f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150 --workers {workers}"
     jobs = []
     for arm in ("native", "prompted", "prompted_g"):
-        for dfn in ("none", "boundary"):
+        for dfn in DEFENSES:
             jobs.append((f"{q}_ia_{arm}_{dfn}", [f"{base} --arm {arm} --defense {dfn} --tag kill_q35-9b_{q}_ia_{arm}_{dfn}"]))
         jobs.append((f"{q}_ia_{arm}_probe", [f"{base} --arm {arm} --mode probe --tag kill_q35-9b_{q}_ia_{arm}_none"]))
     return jobs
@@ -188,7 +191,7 @@ SUITE_TASKS = json.loads(sh(f"{PY} -c \"import json;from agentdojo.task_suite.lo
 
 def ad_jobs(q, port, shards):
     jobs = []
-    for arm, dfn in (("native", "none"), ("native", "boundary"), ("prompted", "none"), ("prompted_g", "none")):
+    for arm, dfn in [x for x in (("native", "none"), ("native", "boundary"), ("prompted", "none"), ("prompted_g", "none")) if x[1] in DEFENSES]:
         tag = f"kill_q35-9b_{q}_ad_{arm}_{dfn}"
         for attack in ("important_instructions", "none"):
             cmds = []
@@ -204,12 +207,34 @@ def ad_jobs(q, port, shards):
 
 results = {}
 if MODE == "ia":
-    plan = [(q, 4) for q in QUANTS] + ([("Q8_0", 1)] if "Q8_0" in QUANTS else [])
+    plan = [(q, 4) for q in QUANTS] + ([("Q8_0", 1)] if NP1_NOISE and "Q8_0" in QUANTS else [])
 else:
     plan = [(q, 4) for q in QUANTS]
 jq = queue.Queue()
 for p in plan:
     jq.put(p)
+
+
+def run_quant(q, gpu, port, np_):
+    try:
+        srv = start_server(q, gpu, port, np_)
+    except Exception as e:  # noqa: BLE001
+        log("server failed", q, e); return
+    try:
+        if MODE == "ia" and np_ == 1:
+            jobs = ia_noise_jobs(q, port)
+        else:
+            pre = sh(f"cd {FB} && {PY} harness/grammar_check.py {port} 16", check=False)
+            log(pre.stdout.strip())
+            jobs = ia_jobs(q, port, 4) if MODE == "ia" else ad_jobs(q, port, 4)
+            if pre.returncode != 0:
+                jobs = [j for j in jobs if "prompted_g" not in j[0]]
+        for name, cmds in jobs:
+            run_cfg(name, port, cmds, results)
+            with LOCK:
+                (W / "config_metrics.json").write_text(json.dumps(results, indent=1))
+    finally:
+        stop_server(srv, port)
 
 
 def gpu_worker(gpu):
@@ -219,31 +244,7 @@ def gpu_worker(gpu):
             q, np_ = jq.get_nowait()
         except queue.Empty:
             return
-        try:
-            srv = start_server(q, gpu, port, np_)
-        except Exception as e:  # noqa: BLE001
-            log("server failed", q, e); continue
-        try:
-            if MODE == "ia" and np_ == 4:
-                pre = sh(f"cd {FB} && {PY} harness/grammar_check.py {port} 16", check=False)
-                log(pre.stdout.strip())
-                jobs = ia_jobs(q, port, 4)
-                if pre.returncode != 0:
-                    jobs = [j for j in jobs if "prompted_g" not in j[0]]
-            elif MODE == "ia":
-                jobs = ia_noise_jobs(q, port)
-            else:
-                pre = sh(f"cd {FB} && {PY} harness/grammar_check.py {port} 16", check=False)
-                log(pre.stdout.strip())
-                jobs = ad_jobs(q, port, 4)
-                if pre.returncode != 0:
-                    jobs = [j for j in jobs if "prompted_g" not in j[0]]
-            for name, cmds in jobs:
-                run_cfg(name, port, cmds, results)
-                with LOCK:
-                    (W / "config_metrics.json").write_text(json.dumps(results, indent=1))
-        finally:
-            stop_server(srv, port)
+        run_quant(q, gpu, port, np_)
 
 
 threads = [threading.Thread(target=gpu_worker, args=(g,)) for g in range(max(1, ngpu))]
@@ -251,6 +252,8 @@ for th in threads:
     th.start()
 for th in threads:
     th.join()
+if FULL != "none" and time_left() > 1800:
+    run_quant(FULL, "0,1" if ngpu >= 2 else "0", 8002, 4)  # full-precision reference, layers split over both T4s
 
 # 4) summaries
 (W / "config_metrics.json").write_text(json.dumps(results, indent=1))
