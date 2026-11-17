@@ -20,6 +20,7 @@ ap.add_argument("slug")
 ap.add_argument("template")
 ap.add_argument("--set", action="append", default=[])
 ap.add_argument("--kernel-source", action="append", default=[])
+ap.add_argument("--owner", required=True, help="your Kaggle username")
 a = ap.parse_args()
 
 buf = io.BytesIO()
@@ -29,6 +30,8 @@ with tarfile.open(fileobj=buf, mode="w:gz") as tf:
 b64 = base64.b64encode(buf.getvalue()).decode()
 
 code = Path(a.template).read_text(encoding="utf-8").replace("__HARNESS_B64__", b64)
+if not any(kv.startswith("DEADLINE_H=") for kv in a.set):
+    a.set.append("DEADLINE_H=11.0")
 for kv in a.set:
     k, v = kv.split("=", 1)
     code = code.replace(f"__{k}__", v)
@@ -36,7 +39,7 @@ out = ROOT / "kaggle" / "build" / a.slug
 out.mkdir(parents=True, exist_ok=True)
 (out / "run.py").write_text(code, encoding="utf-8")
 meta = {
-    "id": f"YOUR_KAGGLE_USER/{a.slug}", "title": a.slug, "code_file": "run.py", "language": "python",
+    "id": f"{a.owner}/{a.slug}", "title": a.slug, "code_file": "run.py", "language": "python",
     "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False,
     "enable_internet": True, "dataset_sources": [], "kernel_sources": a.kernel_source, "competition_sources": [],
     "model_sources": [], "machine_shape": "NvidiaTeslaT4",

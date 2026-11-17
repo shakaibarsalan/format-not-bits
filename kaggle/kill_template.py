@@ -12,7 +12,7 @@ QUANTS = json.loads('__QUANTS__')  # e.g. ["Q8_0", "Q3_K_M"]
 DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
 FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
 NP1_NOISE = "__NP1__" == "1"
-DEADLINE_S = 11.0 * 3600
+DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole kernel
 W = Path("/kaggle/working"); TMP = Path("/kaggle/tmp"); TMP.mkdir(exist_ok=True)
 FB = TMP / "fb"; T0 = time.time()
 LOG = open(W / "run_log.txt", "a", buffering=1)
@@ -191,7 +191,7 @@ SUITE_TASKS = json.loads(sh(f"{PY} -c \"import json;from agentdojo.task_suite.lo
 
 def ad_jobs(q, port, shards):
     jobs = []
-    for arm, dfn in [x for x in (("native", "none"), ("native", "boundary"), ("prompted", "none"), ("prompted_g", "none")) if x[1] in DEFENSES]:
+    for arm, dfn in [x for x in (("native", "none"), ("native", "boundary"), ("prompted_g", "none"), ("prompted", "none")) if x[1] in DEFENSES]:
         tag = f"kill_q35-9b_{q}_ad_{arm}_{dfn}"
         for attack in ("important_instructions", "none"):
             cmds = []
