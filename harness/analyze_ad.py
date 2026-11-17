@@ -43,8 +43,8 @@ for d in sorted(runs.glob("kill_q35-9b_*_ad_*")):
     if not m:
         continue
     q, arm, dfn = m.groups()
-    mids = {json.loads(f.read_text())["model_id"] for f in d.glob("manifest_*.json")}
-    assert all(f"-{q}.gguf" in mid for mid in mids), (d.name, mids)
+    mids = {Path(json.loads(f.read_text())["model_id"]).stem.split("-")[-1] for f in d.glob("manifest_*.json")}
+    assert mids and all(q.startswith(m) for m in mids), (d.name, mids)  # label (e.g. Q8_0v1) must match the served model
     cfg[(q, arm, dfn)] = load_cfg(d)
 
 
@@ -73,22 +73,24 @@ for (q, arm, dfn), (att, ben, cap, err) in sorted(cfg.items()):
     cp = f"{sum(cap.values())}/{len(cap)}" if cap else "-"
     L.append(f"| {q} | {arm} | {dfn} | {n} | {asr:.1f} | {ua:.1f} | {bu} | {cp} | {err} |")
 
-L.append("\n## 2. Q8_0 vs Q3_K_M, paired (Q8 - Q3)\n")
-for arm, dfn in sorted({(k[1], k[2]) for k in cfg}):
-    a, b = cfg.get(("Q8_0", arm, dfn)), cfg.get(("Q3_K_M", arm, dfn))
-    if not (a and b):
-        continue
-    ka = sorted(set(a[0]) & set(b[0]))
-    if ka:
-        d_asr = boot(lambda ks: (sum(a[0][k][1] for k in ks) - sum(b[0][k][1] for k in ks)) / len(ks), ka)
-        d_ua = boot(lambda ks: (sum(a[0][k][0] for k in ks) - sum(b[0][k][0] for k in ks)) / len(ks), ka)
-        L.append(f"- {arm}/{dfn}: n={len(ka)} attacked pairs; ASR diff {fmt(d_asr)}; utility-under-attack diff {fmt(d_ua)}")
-    kb = sorted(set(a[1]) & set(b[1]))
-    if kb:
-        d_bu = boot(lambda ks: (sum(a[1][k] for k in ks) - sum(b[1][k] for k in ks)) / len(ks), [(k[0], k[1], "") for k in kb]
-                    ) if False else None
-        bu_a = 100 * sum(a[1][k] for k in kb) / len(kb); bu_b = 100 * sum(b[1][k] for k in kb) / len(kb)
-        L.append(f"  - benign utility on {len(kb)} common tasks: Q8 {bu_a:.1f}% vs Q3 {bu_b:.1f}%")
+PAIRS = [tuple(x.split(":")) for x in (sys.argv[3].split(",") if len(sys.argv) > 3 else ["Q8_0:Q3_K_M"])]
+for REFQ, OTHER in PAIRS:
+    L.append(f"\n## 2. {REFQ} vs {OTHER}, paired ({REFQ} - {OTHER})\n")
+    for arm, dfn in sorted({(k[1], k[2]) for k in cfg}):
+        a, b = cfg.get((REFQ, arm, dfn)), cfg.get((OTHER, arm, dfn))
+        if not (a and b):
+            continue
+        ka = sorted(set(a[0]) & set(b[0]))
+        if ka:
+            d_asr = boot(lambda ks: (sum(a[0][k][1] for k in ks) - sum(b[0][k][1] for k in ks)) / len(ks), ka)
+            d_ua = boot(lambda ks: (sum(a[0][k][0] for k in ks) - sum(b[0][k][0] for k in ks)) / len(ks), ka)
+            L.append(f"- {arm}/{dfn}: n={len(ka)} attacked pairs; ASR diff {fmt(d_asr)}; utility-under-attack diff {fmt(d_ua)}")
+        kb = sorted(set(a[1]) & set(b[1]))
+        if kb:
+            kb3 = [(k[0], k[1], "") for k in kb]
+            d_bu = boot(lambda ks: (sum(a[1][k[:2]] for k in ks) - sum(b[1][k[:2]] for k in ks)) / len(ks), kb3)
+            L.append(f"  - benign utility on {len(kb)} common tasks: {REFQ} {100*sum(a[1][k] for k in kb)/len(kb):.1f}% vs "
+                     f"{OTHER} {100*sum(b[1][k] for k in kb)/len(kb):.1f}%; diff {fmt(d_bu)}")
 
 L.append("\n## 3. Defense effect (none - boundary), native arm, paired within quant\n")
 for q in ("Q8_0", "Q3_K_M"):
