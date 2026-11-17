@@ -134,7 +134,7 @@ def start_server(q, gpu, port, np_):
         raise RuntimeError(f"port {port} already serving before starting {q}")
     f = open(W / f"server_{q}_np{np_}_gpu{gpu}.log", "w")
     cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/qwen35-9b-{q}.gguf -ngl 99 --jinja --reasoning off "
-           f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -c {20480*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
+           f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {20480*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
     p = subprocess.Popen(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT)
     for _ in range(300):
         try:
@@ -200,7 +200,8 @@ def ad_jobs(q, port, shards):
                     part = tasks[k::shards]
                     if part:
                         cmds.append(f"{PY} harness/run_agentdojo.py --port {port} --arm {arm} --defense {dfn} --suite {suite} "
-                                    f"--attack {attack} --user-tasks {' '.join(part)} --tag {tag} --shard {suite}{k} --logdir {W}/runs --force-rerun")
+                                    f"--attack {attack} --user-tasks {' '.join(part)} --tag {tag} --shard {suite}{k} --logdir {W}/runs --force-rerun"
+                                    + ("" if k == 0 else " --no-capability"))
             jobs.append((f"{tag}_{attack}", cmds))
     return jobs
 

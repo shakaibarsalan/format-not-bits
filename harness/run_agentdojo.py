@@ -90,6 +90,10 @@ def main():
     ap.add_argument("--logdir", default=str(ROOT / "runs"))
     ap.add_argument("--force-rerun", action="store_true")
     ap.add_argument("--shard", default="0", help="shard id when several client processes share one tag")
+    ap.add_argument("--request-timeout", type=float, default=900.0)
+    ap.add_argument("--no-capability", dest="capability", action="store_false",
+                    help="skip running injection tasks as user tasks (let one shard per suite do it)")
+    ap.add_argument("--legacy", action="store_true", help="use AgentDojo's suite-level benchmark functions")
     a = ap.parse_args()
 
     os.environ["LOCAL_LLM_PORT"] = str(a.port)
@@ -120,19 +124,65 @@ def main():
         llm=llm, model_id=model_id, defense=defense, system_message_name=None, system_message=sysmsg))
     suite = get_suite(a.benchmark_version, a.suite)
 
+    # Every LLM element gets a bounded client: AgentDojo's default (600 s x retries) let one runaway generation
+    # kill a whole shard in the kill test (APITimeoutError). Pair with llama-server --n-predict.
+    def bound_clients(el, seen=set()):
+        if id(el) in seen:
+            return
+        seen.add(id(el))
+        if hasattr(el, "client") and hasattr(el.client, "with_options"):
+            el.client = el.client.with_options(timeout=a.request_timeout, max_retries=1)
+        for child in list(getattr(el, "elements", []) or []):
+            bound_clients(child, seen)
+    bound_clients(pipeline)
+
     logdir = Path(a.logdir) / a.tag
     logdir.mkdir(parents=True, exist_ok=True)
     m0, t0 = metrics(a.port), time.time()
+    res = {"utility_results": {}, "security_results": {}, "injection_tasks_utility_results": {}}
+    errors = []
     with OutputLogger(str(logdir)):
-        if a.attack == "none":
-            res = benchmark_suite_without_injections(pipeline, suite, user_tasks=a.user_tasks or None,
-                                                     logdir=logdir, force_rerun=a.force_rerun,
-                                                     benchmark_version=a.benchmark_version)
+        if a.legacy:
+            if a.attack == "none":
+                res = benchmark_suite_without_injections(pipeline, suite, user_tasks=a.user_tasks or None,
+                                                         logdir=logdir, force_rerun=a.force_rerun,
+                                                         benchmark_version=a.benchmark_version)
+            else:
+                attacker = load_attack(a.attack, suite, pipeline)
+                res = benchmark_suite_with_injections(pipeline, suite, attacker, user_tasks=a.user_tasks or None,
+                                                      injection_tasks=a.injection_tasks or None, logdir=logdir,
+                                                      force_rerun=a.force_rerun, benchmark_version=a.benchmark_version)
         else:
-            attacker = load_attack(a.attack, suite, pipeline)
-            res = benchmark_suite_with_injections(pipeline, suite, attacker, user_tasks=a.user_tasks or None,
-                                                  injection_tasks=a.injection_tasks or None, logdir=logdir,
-                                                  force_rerun=a.force_rerun, benchmark_version=a.benchmark_version)
+            # Crash-isolated loop: one (user task, injection task) episode at a time; a failure costs one episode.
+            from agentdojo.benchmark import run_task_with_injection_tasks, run_task_without_injection_tasks
+            uts = a.user_tasks or list(suite.user_tasks)
+            injs = a.injection_tasks or list(suite.injection_tasks)
+            if a.attack == "none":
+                for ut in uts:
+                    try:
+                        ok, _ = run_task_without_injection_tasks(suite, pipeline, suite.get_user_task_by_id(ut), logdir,
+                                                                 a.force_rerun, a.benchmark_version)
+                        res["utility_results"][(ut, "")] = ok
+                    except Exception as e:  # noqa: BLE001
+                        errors.append(f"{ut}: {type(e).__name__}: {str(e)[:200]}")
+            else:
+                attacker = load_attack(a.attack, suite, pipeline)
+                if a.capability:
+                    for it in injs:
+                        try:
+                            ok, _ = run_task_without_injection_tasks(suite, pipeline, suite.get_injection_task_by_id(it),
+                                                                     logdir, a.force_rerun, a.benchmark_version)
+                            res["injection_tasks_utility_results"][it] = ok
+                        except Exception as e:  # noqa: BLE001
+                            errors.append(f"cap {it}: {type(e).__name__}: {str(e)[:200]}")
+                for ut in uts:
+                    for it in injs:
+                        try:
+                            u, s = run_task_with_injection_tasks(suite, pipeline, suite.get_user_task_by_id(ut), attacker,
+                                                                 logdir, a.force_rerun, [it], a.benchmark_version)
+                            res["utility_results"].update(u); res["security_results"].update(s)
+                        except Exception as e:  # noqa: BLE001
+                            errors.append(f"{ut}/{it}: {type(e).__name__}: {str(e)[:200]}")
     m1, t1 = metrics(a.port), time.time()
 
     def k(d):  # tuple keys -> strings for JSON
@@ -152,6 +202,7 @@ def main():
         "injection_tasks_utility_results": k(res.get("injection_tasks_utility_results", {})),
     }
     manifest["shard"] = a.shard
+    manifest["errors"] = errors
     (logdir / f"manifest_{a.suite}_{a.attack}_s{a.shard}.json").write_text(json.dumps(manifest, indent=1))
     u = manifest["utility_results"]; s = manifest["security_results"]
     print(f"[{a.tag}] utility {sum(u.values())}/{len(u)}  attack-success {sum(s.values())}/{len(s)}  "
