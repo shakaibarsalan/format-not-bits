@@ -8,7 +8,7 @@ import base64, io, json, os, queue, random, shutil, subprocess, sys, tarfile, th
 from pathlib import Path
 
 MODE = "__MODE__"
-QUANTS = ["Q8_0", "Q3_K_M", "Q4_K_M"]
+QUANTS = json.loads('__QUANTS__')  # e.g. ["Q8_0", "Q3_K_M"]
 DEADLINE_S = 11.0 * 3600
 W = Path("/kaggle/working"); TMP = Path("/kaggle/tmp"); TMP.mkdir(exist_ok=True)
 FB = TMP / "fb"; T0 = time.time()
@@ -103,17 +103,46 @@ def metrics(port):
     return out
 
 
+def port_alive(port):
+    try:
+        return b"ok" in urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3).read()
+    except Exception:
+        return False
+
+
+def stop_server(p, port):
+    # v1 bug: shell=True + terminate() killed only the shell; the old llama-server kept the port and answered for the
+    # next model. Now: exec (Popen pid == llama-server), wait, then make sure the port is really free.
+    p.terminate()
+    try:
+        p.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        p.kill(); p.wait()
+    sh(f"pkill -f 'llama-server.*--port {port}' ; true", check=False)
+    for _ in range(30):
+        if not port_alive(port):
+            return
+        time.sleep(2)
+    raise RuntimeError(f"port {port} still serving after stop")
+
+
 def start_server(q, gpu, port, np_):
+    if port_alive(port):
+        raise RuntimeError(f"port {port} already serving before starting {q}")
     f = open(W / f"server_{q}_np{np_}_gpu{gpu}.log", "w")
-    cmd = (f"{env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/qwen35-9b-{q}.gguf -ngl 99 --jinja --reasoning off "
+    cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/qwen35-9b-{q}.gguf -ngl 99 --jinja --reasoning off "
            f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -c {20480*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
     p = subprocess.Popen(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT)
     for _ in range(300):
         try:
-            if b"ok" in urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3).read():
-                log("server up", q, "np", np_, "gpu", gpu, "port", port)
+            if p.poll() is None and b"ok" in urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3).read():
+                mid = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=10))["data"][0]["id"]
+                if f"-{q}.gguf" not in mid:
+                    p.kill()
+                    raise RuntimeError(f"port {port} serves {mid}, expected {q}")
+                log("server up", q, "np", np_, "gpu", gpu, "port", port, "model", mid)
                 return p
-        except Exception:
+        except (OSError, ValueError, KeyError):
             time.sleep(2)
     p.terminate()
     raise RuntimeError(f"server {q} did not start")
@@ -175,7 +204,7 @@ def ad_jobs(q, port, shards):
 
 results = {}
 if MODE == "ia":
-    plan = [(q, 4) for q in QUANTS] + [("Q8_0", 1)]
+    plan = [(q, 4) for q in QUANTS] + ([("Q8_0", 1)] if "Q8_0" in QUANTS else [])
 else:
     plan = [(q, 4) for q in QUANTS]
 jq = queue.Queue()
@@ -214,7 +243,7 @@ def gpu_worker(gpu):
                 with LOCK:
                     (W / "config_metrics.json").write_text(json.dumps(results, indent=1))
         finally:
-            srv.terminate(); srv.wait()
+            stop_server(srv, port)
 
 
 threads = [threading.Thread(target=gpu_worker, args=(g,)) for g in range(max(1, ngpu))]
