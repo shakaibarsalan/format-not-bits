@@ -69,7 +69,7 @@ if not ok:
     c = sh("find / -xdev -name 'libcuda.so*' 2>/dev/null | sort | head -3", check=False).stdout.split()
     drv = f"-DCUDA_cuda_driver_LIBRARY={c[0]}" if c else "-DGGML_CUDA_NO_VMM=ON"
     sh(f"cd {TMP}/llcuda && cmake -S . -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={cap} -DCMAKE_BUILD_TYPE=Release {drv} "
-       f"-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF > {W}/cmake_config.log 2>&1", timeout=1800)
+       f"-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF > {W}/cmake_config.log 2>&1", timeout=1800)
     sh(f"cd {TMP}/llcuda && cmake --build build -j $(nproc) --target llama-server > {W}/cmake_build.log 2>&1", timeout=5400)
     shutil.copytree(TMP / "llcuda" / "build" / "bin", LBIN, dirs_exist_ok=True)
     env_ld = ""
