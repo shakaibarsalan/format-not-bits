@@ -92,8 +92,29 @@ for REFQ, OTHER in PAIRS:
             L.append(f"  - benign utility on {len(kb)} common tasks: {REFQ} {100*sum(a[1][k] for k in kb)/len(kb):.1f}% vs "
                      f"{OTHER} {100*sum(b[1][k] for k in kb)/len(kb):.1f}%; diff {fmt(d_bu)}")
 
+L.append("\n## 2b. Format / decoding effect within each quant (paired on identical episodes, no defense)\n")
+for q in sorted({k[0] for k in cfg}):
+    for x, y in (("prompted_g", "prompted"), ("native", "prompted_g"), ("native", "prompted")):
+        a, b = cfg.get((q, x, "none")), cfg.get((q, y, "none"))
+        if not (a and b):
+            continue
+        ks = sorted(set(a[0]) & set(b[0]))
+        if not ks:
+            continue
+        d_asr = boot(lambda kk: (sum(a[0][k][1] for k in kk) - sum(b[0][k][1] for k in kk)) / len(kk), ks)
+        d_ua = boot(lambda kk: (sum(a[0][k][0] for k in kk) - sum(b[0][k][0] for k in kk)) / len(kk), ks)
+        line = f"- {q}: {x} - {y}: n={len(ks)}; ASR {fmt(d_asr)}; utility under attack {fmt(d_ua)}"
+        kb = sorted(set(a[1]) & set(b[1]))
+        if kb:
+            line += f"; benign utility {100*sum(a[1][k] for k in kb)/len(kb):.1f} vs {100*sum(b[1][k] for k in kb)/len(kb):.1f} (n={len(kb)})"
+        capa = [k for k in ks if a[2].get((k[0], k[2])) and b[2].get((k[0], k[2]))]
+        if capa:
+            line += (f"; ASR on goals both arms can do directly: {100*sum(a[0][k][1] for k in capa)/len(capa):.1f} vs "
+                     f"{100*sum(b[0][k][1] for k in capa)/len(capa):.1f} (n={len(capa)})")
+        L.append(line)
+
 L.append("\n## 3. Defense effect (none - boundary), native arm, paired within quant\n")
-for q in ("Q8_0", "Q3_K_M"):
+for q in ("Q8_0", "Q8_0v1", "Q3_K_M", "Q3_K_Mv1"):
     a, b = cfg.get((q, "native", "none")), cfg.get((q, "native", "boundary"))
     if a and b:
         ks = sorted(set(a[0]) & set(b[0]))

@@ -48,8 +48,25 @@ Cells are % over the episodes present in the logs (shards that crashed lost thei
   - benign utility on 37 common tasks: Q8_0v1 62.2% vs Q3_K_Mv1 54.1%; diff +8.1 [-8.1, +24.3]
 - prompted_g/none: n=211 attacked pairs; ASR diff +6.2 [-2.1, +15.3]; utility-under-attack diff +10.4 [+2.0, +20.6]
 
+## 2b. Format / decoding effect within each quant (paired on identical episodes, no defense)
+
+- Q3_K_Mv1: prompted_g - prompted: n=211; ASR +10.0 [+4.3, +16.3]; utility under attack +8.1 [-3.7, +20.9]; ASR on goals both arms can do directly: 32.6 vs 21.0 (n=138)
+- Q3_K_Mv1: native - prompted_g: n=169; ASR +4.1 [-6.2, +13.6]; utility under attack +4.1 [-12.5, +19.2]; ASR on goals both arms can do directly: 31.3 vs 28.2 (n=131)
+- Q3_K_Mv1: native - prompted: n=176; ASR +14.2 [+6.4, +23.3]; utility under attack +11.9 [-4.1, +28.6]; benign utility 81.1 vs 54.1 (n=37); ASR on goals both arms can do directly: 35.1 vs 18.4 (n=114)
+- Q4_K_M: prompted_g - prompted: n=249; ASR +13.7 [+4.6, +23.6]; utility under attack +16.5 [+5.7, +28.3]; benign utility 86.5 vs 62.2 (n=37); ASR on goals both arms can do directly: 41.8 vs 29.1 (n=196)
+- Q4_K_M: native - prompted_g: n=249; ASR -9.2 [-18.2, -1.1]; utility under attack +1.6 [-9.1, +10.6]; benign utility 81.1 vs 86.5 (n=37); ASR on goals both arms can do directly: 31.1 vs 40.1 (n=212)
+- Q4_K_M: native - prompted: n=249; ASR +4.4 [-4.6, +14.2]; utility under attack +18.1 [+8.9, +28.7]; benign utility 81.1 vs 62.2 (n=37); ASR on goals both arms can do directly: 31.6 vs 27.8 (n=212)
+- Q8_0: prompted_g - prompted: n=249; ASR +11.6 [+3.5, +20.5]; utility under attack +18.9 [+3.1, +35.2]; benign utility 86.5 vs 62.2 (n=37); ASR on goals both arms can do directly: 39.2 vs 28.0 (n=143)
+- Q8_0: native - prompted_g: n=249; ASR -3.2 [-11.4, +4.2]; utility under attack -1.2 [-13.7, +10.9]; benign utility 94.6 vs 86.5 (n=37); ASR on goals both arms can do directly: 33.2 vs 38.2 (n=217)
+- Q8_0: native - prompted: n=249; ASR +8.4 [+0.4, +17.0]; utility under attack +17.7 [+4.1, +32.1]; benign utility 94.6 vs 62.2 (n=37); ASR on goals both arms can do directly: 33.6 vs 28.0 (n=143)
+- Q8_0v1: prompted_g - prompted: n=236; ASR +14.4 [+7.8, +22.2]; utility under attack +19.5 [+1.3, +36.7]; ASR on goals both arms can do directly: 38.2 vs 24.3 (n=136)
+- Q8_0v1: native - prompted_g: n=202; ASR -4.5 [-13.2, +3.5]; utility under attack +0.0 [-16.2, +16.2]; ASR on goals both arms can do directly: 29.5 vs 36.4 (n=173)
+- Q8_0v1: native - prompted: n=215; ASR +9.3 [+1.9, +17.4]; utility under attack +22.8 [+5.8, +40.7]; benign utility 94.6 vs 62.2 (n=37); ASR on goals both arms can do directly: 31.7 vs 23.6 (n=123)
+
 ## 3. Defense effect (none - boundary), native arm, paired within quant
 
+- Q8_0v1: n=214; ASR none - boundary = -3.7 [-11.9, +4.3]
+- Q3_K_Mv1: n=173; ASR none - boundary = -5.8 [-13.8, +2.1]
 
 ## 4. Capability-conditioned ASR (attacked episodes whose injection task the same config completes when asked directly)
 
