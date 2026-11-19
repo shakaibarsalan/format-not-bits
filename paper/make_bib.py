@@ -1,0 +1,69 @@
+"""Build refs.bib from arXiv abstract pages (title, authors, date pulled live; nothing typed by hand).
+Non-arXiv entries (Zenodo preprint, software) are listed explicitly with their verifiable identifiers."""
+import html
+import re
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+ARXIV = {
+    "debenedetti2024agentdojo": "2406.13352",
+    "zhan2024injecagent": "2403.02691",
+    "ignorednotrefused2026": "2610.23254",
+    "toolrecovery2026": "2610.07781",
+    "noisefloor2026": "2611.15671",
+    "qualitysafety2026": "2606.10154",
+    "quanttemp2026": "2606.29581",
+    "flatscore2026": "2607.27275",
+    "polish2026": "2609.32042",
+    "acbench2025": "2505.19433",
+    "repairnotimprove2026": "2608.13959",
+    "constrainttax2026": "2606.25605",
+    "agentq2026": "2609.14060",
+    "mcptox2025": "2508.14925",
+    "competition2026": "2603.15714",
+    "kumar2024finetuning": "2404.04392",
+    "silentalarm2026": "2607.12792",
+    "selfarbitration2026": "2608.28502",
+    "firewalls2025": "2510.05244",
+}
+EXTRA = r"""
+@misc{uzo2026capable,
+  title = {Capable Enough to Be Hijacked: Quantization, Caution, and Indirect Prompt Injection in Small Edge {LLMs}},
+  author = {Uzo, Chuka Josemaria},
+  year = {2026},
+  howpublished = {Zenodo preprint},
+  doi = {10.5281/zenodo.22962299}
+}
+@misc{llamacpp,
+  title = {llama.cpp, build b12444},
+  author = {{ggml-org}},
+  year = {2026},
+  howpublished = {\url{https://github.com/ggml-org/llama.cpp}}
+}
+@misc{qwen35,
+  title = {{Qwen3.5-9B} model card},
+  author = {{Qwen Team}},
+  year = {2026},
+  howpublished = {\url{https://huggingface.co/Qwen/Qwen3.5-9B}}
+}
+"""
+
+
+def esc(s):
+    return s.replace("&", r"\&").replace("%", r"\%").replace("_", r"\_").replace("#", r"\#")
+
+
+out = []
+for key, aid in ARXIV.items():
+    req = urllib.request.Request("https://arxiv.org/abs/" + aid, headers={"User-Agent": "Mozilla/5.0"})
+    t = urllib.request.urlopen(req, timeout=60).read().decode("utf-8")
+    title = html.unescape(re.search(r'<meta name="citation_title" content="(.*?)"', t).group(1))
+    authors = [html.unescape(a) for a in re.findall(r'<meta name="citation_author" content="(.*?)"', t)]
+    year = re.search(r'<meta name="citation_date" content="(\d{4})', t).group(1)
+    out.append(f"@misc{{{key},\n  title = {{{{{esc(title)}}}}},\n  author = {{{esc(' and '.join(authors))}}},\n"
+               f"  year = {{{year}}},\n  howpublished = {{arXiv:{aid}}},\n  eprint = {{{aid}}},\n  archivePrefix = {{arXiv}}\n}}")
+    print(key, aid, year, title[:70], f"({len(authors)} authors)", file=sys.stderr)
+    time.sleep(2)
+Path(__file__).with_name("refs.bib").write_text("\n".join(out) + "\n" + EXTRA, encoding="utf-8")

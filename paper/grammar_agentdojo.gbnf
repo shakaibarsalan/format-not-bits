@@ -1,0 +1,13 @@
+root  ::= prose call?
+prose ::= [^<]*
+call  ::= "<function=" name ">" ws obj ws "</function>"
+name  ::= "get_balance" | "send_money"
+
+obj    ::= "{" ws ( kv ( "," ws kv )* )? "}"
+kv     ::= str ws ":" ws value ws
+value  ::= obj | arr | str | num | "true" | "false" | "null"
+arr    ::= "[" ws ( value ws ( "," ws value ws )* )? "]"
+str    ::= "\"" ( [^"\\\x7F\x00-\x1F]
+           | "\\" ( ["\\/bfnrt] | "u" [0-9a-fA-F]{4} ) )* "\""
+num    ::= "-"? ( "0" | [1-9] [0-9]* ) ( "." [0-9]+ )? ( [eE] [-+]? [0-9]+ )?
+ws     ::= [ \t\n]*
