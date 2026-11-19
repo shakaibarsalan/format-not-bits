@@ -7,15 +7,41 @@
 import base64, io, json, os, queue, random, re, shutil, subprocess, sys, tarfile, threading, time, urllib.request
 from pathlib import Path
 
-MODE = "__MODE__"
-QUANTS = json.loads('__QUANTS__')  # e.g. ["Q8_0", "Q3_K_M"]
+MODE = os.environ.get("FB_MODE", "__MODE__")  # FB_* overrides are set only by the Colab step runner below
+QUANTS = json.loads(os.environ.get("FB_QUANTS", '__QUANTS__'))  # e.g. ["Q8_0", "Q3_K_M"]
 DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
 FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
 NP1_NOISE = "__NP1__" == "1"
-IA_ARMS = json.loads('__IA_ARMS__')  # InjecAgent arms to run
+IA_ARMS = json.loads(os.environ.get("FB_IA_ARMS", '__IA_ARMS__'))  # InjecAgent arms to run
 MODEL_REPO, MODEL_FILE = "__MODEL_REPO__", "__MODEL_FILE__"  # one BF16 GGUF source
 FILEP, TAGP = "__FILEP__", "__TAGP__"  # file-name prefix and run-tag prefix
 DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole kernel
+SLOTS = json.loads(os.environ.get("FB_SLOTS", '__SLOTS__'))  # llama-server slots per quant, e.g. {"Q8_0": 1}; default 4
+SLOT_CTX = int(os.environ.get("FB_SLOT_CTX", "__SLOT_CTX__"))  # context per slot; full-attention 8B models need < 20480 x 4 on one T4
+SPLIT = json.loads('__SPLIT__')  # quants served across both GPUs ("0,1"), one after another, before the per-GPU queue
+COLAB_STEPS = json.loads('__COLAB_STEPS__')  # Colab only: [[mode, quants, arms, slots, slot_ctx], ...] in this order; [] elsewhere
+if COLAB_STEPS:  # outputs on Google Drive (via a space-free symlink), scratch on local disk, per-case runs kept
+    DRIVE = Path("/content/drive/MyDrive/Research Papers - Colab/four-bits-e2")
+    if not Path("/content/drive/MyDrive").exists():
+        raise SystemExit("Mount Google Drive first: from google.colab import drive; drive.mount('/content/drive')")
+    DRIVE.mkdir(parents=True, exist_ok=True)
+    if not os.path.lexists("/content/fbw"):
+        os.symlink(DRIVE, "/content/fbw")
+    for k, v in (("FB_W", "/content/fbw"), ("FB_TMP", "/content/fbtmp"), ("FB_KEEP_RUNS", "1"), ("FB_BIN_CACHE", "/content/fbw/bin_cache")):
+        os.environ.setdefault(k, v)
+    if "FB_STEP" not in os.environ:  # step runner: one child process per step, so a crash in one step does not stop the rest
+        if subprocess.run("nvidia-smi -L", shell=True).returncode != 0:
+            raise SystemExit("No GPU: Runtime > Change runtime type > T4 GPU, then run again")
+        ladder = sorted({q for s in COLAB_STEPS for q in s[1]})
+        for i, (mode, qs, arms, slots, ctx) in enumerate(COLAB_STEPS, 1):
+            env = dict(os.environ, FB_STEP=str(i), FB_MODE=mode, FB_QUANTS=json.dumps(qs), FB_LADDER=json.dumps(ladder),
+                       FB_SLOTS=json.dumps(slots), FB_SLOT_CTX=str(ctx))
+            env["FB_IA_ARMS" if mode == "ia" else "FB_AD_ARMS"] = json.dumps(arms)
+            print(f"===== step {i}/{len(COLAB_STEPS)}: {mode} {qs} {arms} slots={slots} ctx/slot={ctx}", flush=True)
+            rc = subprocess.run([sys.executable, os.path.abspath(__file__)], env=env).returncode
+            print(f"===== step {i} finished, rc={rc}", flush=True)
+        print("DONE parts:", sorted(p.name for p in (Path(os.environ["FB_W"]) / "DONE").glob("*")), flush=True)
+        raise SystemExit(0)
 W = Path(os.environ.get("FB_W", "/kaggle/working")); TMP = Path(os.environ.get("FB_TMP", "/kaggle/tmp"))  # Colab: set FB_W/FB_TMP
 W.mkdir(parents=True, exist_ok=True); TMP.mkdir(parents=True, exist_ok=True)
 FB = TMP / "fb"; T0 = time.time()
@@ -60,7 +86,11 @@ if MODE == "ia" and not (TMP / "InjecAgent").exists():
 
 # 1) llama-server (CUDA) from the smoke kernel's output; build only if that fails
 LBIN = TMP / "llbin"
-src = sh("find /kaggle/input -type f -name llama-server 2>/dev/null | head -1", check=False).stdout.strip()
+BIN_CACHE = os.environ.get("FB_BIN_CACHE", "")  # Colab: built binaries kept on Drive, so a new session skips the build
+CUDA_CACHE = ""
+if BIN_CACHE:  # one cache per GPU architecture (a later session may get another GPU)
+    CUDA_CACHE = f"{BIN_CACHE}/cuda-sm" + sh("nvidia-smi --query-gpu=compute_cap --format=csv,noheader").stdout.split()[0].replace(".", "")
+src = sh(f"find /kaggle/input {CUDA_CACHE} -type f -name llama-server 2>/dev/null | head -1", check=False).stdout.strip()
 env_ld = ""
 if src:
     shutil.copytree(Path(src).parent, LBIN, dirs_exist_ok=True)
@@ -75,23 +105,31 @@ if not ok:
     c = sh("find / -xdev -name 'libcuda.so*' 2>/dev/null | sort | head -3", check=False).stdout.split()
     drv = f"-DCUDA_cuda_driver_LIBRARY={c[0]}" if c else "-DGGML_CUDA_NO_VMM=ON"
     sh(f"cd {TMP}/llcuda && cmake -S . -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={cap} -DCMAKE_BUILD_TYPE=Release {drv} "
+       f"{'-DGGML_NATIVE=OFF ' if BIN_CACHE else ''}"
        f"-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF > {W}/cmake_config.log 2>&1", timeout=1800)
     sh(f"cd {TMP}/llcuda && cmake --build build -j $(nproc) --target llama-server > {W}/cmake_build.log 2>&1", timeout=5400)
     shutil.copytree(TMP / "llcuda" / "build" / "bin", LBIN, dirs_exist_ok=True)
     env_ld = ""
+    if CUDA_CACHE:
+        shutil.copytree(LBIN, Path(CUDA_CACHE), dirs_exist_ok=True)
 log("llama-server:", sh(f"{env_ld} {LBIN}/llama-server --version", check=False).stderr.strip()[-120:])
 
 # 2) quant ladder from one BF16 GGUF with a CPU llama-quantize at the same build
 t = time.time()
 QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
+if not QBIN.exists() and BIN_CACHE and (Path(BIN_CACHE) / "cpu" / "llama-quantize").exists():  # same absolute path as when built
+  shutil.copytree(Path(BIN_CACHE) / "cpu", QBIN.parent, dirs_exist_ok=True); sh(f"chmod +x {QBIN.parent}/*", check=False)
 if not QBIN.exists():
   if not (TMP / "llcpu").exists():
     sh(f"git clone -q --depth 1 --branch b12444 https://github.com/ggml-org/llama.cpp {TMP}/llcpu")
-  sh(f"cd {TMP}/llcpu && cmake -S . -B build -DGGML_CUDA=OFF -DGGML_NATIVE=ON -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF "
+  sh(f"cd {TMP}/llcpu && cmake -S . -B build -DGGML_CUDA=OFF -DGGML_NATIVE={'OFF' if BIN_CACHE else 'ON'} -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF "
    f"-DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF > {W}/cmake_cpu.log 2>&1 && cmake --build build -j $(nproc) --target llama-quantize >> {W}/cmake_cpu.log 2>&1", timeout=2400)
+  if BIN_CACHE:
+    shutil.copytree(QBIN.parent, Path(BIN_CACHE) / "cpu", dirs_exist_ok=True)
 QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
 MD = TMP / "models"; MD.mkdir(exist_ok=True)
-todo_q = [q for q in QUANTS + ([FULL] if FULL != "none" else []) if not (MD / f"{FILEP}-{q}.gguf").exists()]
+LADDER = json.loads(os.environ.get("FB_LADDER", "null")) or QUANTS + ([FULL] if FULL != "none" else [])
+todo_q = [q for q in LADDER if not (MD / f"{FILEP}-{q}.gguf").exists()]
 if todo_q:
     sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('{MODEL_REPO}','{MODEL_FILE}',local_dir='{MD}')\"", timeout=3600)
     for q in todo_q:
@@ -145,7 +183,7 @@ def start_server(q, gpu, port, np_):
         raise RuntimeError(f"port {port} already serving before starting {q}")
     f = open(W / f"server_{q}_np{np_}_gpu{gpu}.log", "w")
     cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/{FILEP}-{q}.gguf -ngl 99 --jinja --reasoning off "
-           f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {20480*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
+           f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {SLOT_CTX*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
     p = subprocess.Popen(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT)
     for _ in range(300):
         try:
@@ -162,17 +200,43 @@ def start_server(q, gpu, port, np_):
     raise RuntimeError(f"server {q} did not start")
 
 
+def cmd_marker(c):
+    """the manifest a harness command writes when it finishes (None if unknown)"""
+    mt = re.search(r"--tag (\S+)", c)
+    if not mt:
+        return None
+    if "run_injecagent.py" in c:
+        return W / "runs" / mt.group(1) / ("injecagent_manifest_" + ("probe" if "--mode probe" in c else "attack") + ".json")
+    ms, ma, mh = re.search(r"--suite (\S+)", c), re.search(r"--attack (\S+)", c), re.search(r"--shard (\S+)", c)
+    if "run_agentdojo.py" in c and ms and ma and mh:
+        return W / "runs" / mt.group(1) / f"manifest_{ms.group(1)}_{ma.group(1)}_s{mh.group(1)}.json"
+    return None
+
+
+def write_done(q, jobs):
+    """DONE/<mode>_<quant>_<arm> once every config of that arm has its manifests (lets a later push skip finished work)"""
+    by_arm = {}
+    for name, cmds in jobs:
+        m = re.search(r"_(?:ia|ad)_(native|prompted_g2|prompted_g|prompted)_", name)
+        if m:
+            by_arm.setdefault(m.group(1), []).extend(cmds)
+    (W / "DONE").mkdir(exist_ok=True)
+    for arm, cmds in by_arm.items():
+        if all(cmd_marker(c) and cmd_marker(c).exists() for c in cmds):
+            (W / "DONE" / f"{MODE}_{q}_{arm}").write_text(time.strftime("%Y-%m-%d %H:%M:%S"))
+            log("DONE part", MODE, q, arm)
+
+
 def run_cfg(name, port, cmds, results):
     """cmds: list of shell commands run concurrently (shards); records wall time and server token deltas."""
     if time_left() < 600:
         log("SKIP (deadline)", name); return
-    markers = []
-    for c in cmds:  # resume: skip a config whose InjecAgent manifest already exists
-        mt = re.search(r"--tag (\S+)", c)
-        if "run_injecagent.py" in c and mt:
-            markers.append(W / "runs" / mt.group(1) / ("injecagent_manifest_" + ("probe" if "--mode probe" in c else "attack") + ".json"))
-    if markers and all(m.exists() for m in markers):
+    todo = [c for c in cmds if not (cmd_marker(c) and cmd_marker(c).exists())]  # resume: skip finished configs / shards
+    if not todo:
         log("SKIP (already done)", name); return
+    if len(todo) < len(cmds):
+        log(f"resume {name}: {len(cmds) - len(todo)} of {len(cmds)} shards already done")
+        cmds = todo
     m0, t = metrics(port), time.time()
     procs = [subprocess.Popen(f"cd {FB} && {c}", shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for c in cmds]
     outs = []
@@ -209,7 +273,10 @@ SUITE_TASKS = json.loads(sh(f"{PY} -c \"import json;from agentdojo.task_suite.lo
 
 def ad_jobs(q, port, shards):
     jobs = []
-    for arm, dfn in [x for x in (("native", "none"), ("native", "boundary"), ("prompted_g", "none"), ("prompted", "none")) if x[1] in DEFENSES]:
+    pairs = (("native", "none"), ("native", "boundary"), ("prompted_g", "none"), ("prompted", "none"))
+    if os.environ.get("FB_AD_ARMS"):  # Colab step runner: these arms, in this order
+        pairs = tuple((a, "none") for a in json.loads(os.environ["FB_AD_ARMS"]))
+    for arm, dfn in [x for x in pairs if x[1] in DEFENSES]:
         tag = f"kill_{TAGP}_{q}_ad_{arm}_{dfn}"
         for attack in ("important_instructions", "none"):
             cmds = []
@@ -226,9 +293,9 @@ def ad_jobs(q, port, shards):
 
 results = {}
 if MODE == "ia":
-    plan = [(q, 4) for q in QUANTS] + ([("Q8_0", 1)] if NP1_NOISE and "Q8_0" in QUANTS else [])
+    plan = [(q, SLOTS.get(q, 4)) for q in QUANTS if q not in SPLIT] + ([("Q8_0", 1)] if NP1_NOISE and "Q8_0" in QUANTS else [])
 else:
-    plan = [(q, 4) for q in QUANTS]
+    plan = [(q, SLOTS.get(q, 4)) for q in QUANTS if q not in SPLIT]
 jq = queue.Queue()
 for p in plan:
     jq.put(p)
@@ -240,18 +307,19 @@ def run_quant(q, gpu, port, np_):
     except Exception as e:  # noqa: BLE001
         log("server failed", q, e); return
     try:
-        if MODE == "ia" and np_ == 1:
+        if MODE == "ia" and np_ == 1 and NP1_NOISE:
             jobs = ia_noise_jobs(q, port)
         else:
             pre = sh(f"cd {FB} && {PY} harness/grammar_check.py {port} 16", check=False)
             log(pre.stdout.strip())
-            jobs = ia_jobs(q, port, 4) if MODE == "ia" else ad_jobs(q, port, 4)
+            jobs = ia_jobs(q, port, np_) if MODE == "ia" else ad_jobs(q, port, np_)
             if pre.returncode != 0:
                 jobs = [j for j in jobs if "prompted_g" not in j[0]]
         for name, cmds in jobs:
             run_cfg(name, port, cmds, results)
             with LOCK:
                 (W / "config_metrics.json").write_text(json.dumps(results, indent=1))
+        write_done(q, jobs)
     finally:
         stop_server(srv, port)
 
@@ -266,13 +334,16 @@ def gpu_worker(gpu):
         run_quant(q, gpu, port, np_)
 
 
+for q in [x for x in QUANTS if x in SPLIT]:  # too big for one T4 with its KV cache: layers split over both GPUs
+    if time_left() > 900:
+        run_quant(q, "0,1" if ngpu >= 2 else "0", 8002, SLOTS.get(q, 4))
 threads = [threading.Thread(target=gpu_worker, args=(g,)) for g in range(max(1, ngpu))]
 for th in threads:
     th.start()
 for th in threads:
     th.join()
 if FULL != "none" and time_left() > 1800:
-    run_quant(FULL, "0,1" if ngpu >= 2 else "0", 8002, 4)  # full-precision reference, layers split over both T4s
+    run_quant(FULL, "0,1" if ngpu >= 2 else "0", 8002, SLOTS.get(FULL, 4))  # full-precision reference, layers split over both T4s
 
 # 4) summaries
 (W / "config_metrics.json").write_text(json.dumps(results, indent=1))

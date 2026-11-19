@@ -1,6 +1,6 @@
 """E2 on the Mac (llama.cpp Metal): fallback for the Kaggle E2 kernels. Same recipe as kaggle/kill_template.py:
-one official BF16 GGUF -> llama-quantize b12444 (no imatrix); the same llama-server flags (greedy, -n 1536, 20480 ctx per
-slot, --jinja, reasoning off); the same harness commands and run tags (kill_min3-8b_<Q>_<bench>_<arm>_<defense>).
+one official BF16 GGUF -> llama-quantize b12444 (no imatrix); the same llama-server flags (greedy, -n 1536, the same ctx per
+slot as the E2 builds: 8192 InjecAgent, 16384 AgentDojo, --jinja, reasoning off); the same harness commands and run tags.
 Resumable: a config whose manifest exists is skipped, so just re-run the same command after a stop or a reboot.
 
 Usage (repo root, with the venv from scripts/mac_setup.sh):
@@ -12,7 +12,8 @@ Environment (defaults in brackets): LLAMA_BIN [~/tools/llama.cpp/b12444-macos-ar
   MODELS [~/models/min3-8b], INJECAGENT [~/tools/benchmarks/InjecAgent], OUT [results/mac-e2], PORT [8000].
 Logs: OUT/run_log.txt, OUT/server_<Q>.log, OUT/config_metrics.json; per-case runs in OUT/runs/<tag>/.
 F16 (16 GB weights) runs with 2 slots instead of 4 to stay inside the Metal memory limit on a 32 GB Mac (about 21-23 GB).
-Rough budget: 4 slots x 20480 ctx of KV is about 11 GB for an 8B model with 8 KV heads (estimate, not measured), so Q8_0 with
+Ministral-3-8B KV is 139,264 bytes/token (34 layers x 8 KV heads x 128 x 2 x f16; from its config.json), so 4 x 20480 would be
+10.6 GB; the E2 contexts keep it at 4.25 GB (IA) and 4.25-6.4 GB (AD). Old note: Q8_0 with
 4 slots is close to the limit; if llama-server fails to allocate, re-run with SLOTS=2 (slots change batching noise only).
 """
 import argparse
@@ -99,12 +100,12 @@ def metrics():
     return out
 
 
-def start_server(q, model, np_):
+def start_server(q, model, np_, ctx):
     if port_alive():
         sys.exit(f"port {PORT} is already serving something; stop it first")
     cmd = [str(find_bin("llama-server")), "-m", str(model), "-ngl", "99", "--jinja", "--reasoning", "off",
            "--temp", "0", "--top-k", "1", "--top-p", "1", "--min-p", "0", "--seed", "0", "-n", "1536",
-           "-c", str(20480 * np_), "-np", str(np_), "--metrics", "--host", "127.0.0.1", "--port", str(PORT)]
+           "-c", str(ctx * np_), "-np", str(np_), "--metrics", "--host", "127.0.0.1", "--port", str(PORT)]
     f = open(OUT / f"server_{q}_np{np_}.log", "w")
     p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT)  # no shell: p.pid is llama-server itself
     for _ in range(600):
@@ -208,13 +209,16 @@ def run(stages, smoke, model_file):
         model = Path(model_file) if model_file else MODELS / f"{FILEP}-{q}.gguf"
         if not model.exists():
             sys.exit(f"missing {model}: run setup first")
-        np_ = int(os.environ.get("SLOTS", 2 if q == "F16" else 4))  # SLOTS=2 if Metal runs out of memory at Q8_0
+        # same per-slot context as the Kaggle/Colab E2 builds (InjecAgent prompts <= ~4.6k tokens; long AgentDojo episodes);
+        # slots only change batching noise. SLOTS=<n> overrides if Metal runs out of memory.
+        ctx = 8192 if bench == "ia" else 16384
+        np_ = int(os.environ.get("SLOTS", (2 if q == "F16" else 4) if bench == "ia" else {"Q8_0": 2, "Q4_K_M": 3}.get(q, 2)))
         jobs = ia_jobs(q, np_, smoke) if bench == "ia" else ad_jobs(q, np_, smoke)
         if all(m.exists() for _, _, ms in jobs for m in ms):
             log("SKIP stage (done)", st)
             continue
-        log("stage", st, "model", model, "slots", np_)
-        srv = start_server(q, model, np_)
+        log("stage", st, "model", model, "slots", np_, "ctx/slot", ctx)
+        srv = start_server(q, model, np_, ctx)
         try:
             pre = subprocess.run([PY, "harness/grammar_check.py", str(PORT), "16"], cwd=ROOT, capture_output=True, text=True)
             log(pre.stdout.strip().replace("\n", " | "))
