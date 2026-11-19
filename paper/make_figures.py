@@ -21,23 +21,31 @@ ia_pairs = {"F16": ((21.7, 15.6, 27.6), (-1.0, -2.8, 0.7)), "Q8_0": ((24.3, 18.5
             "Q4_K_M": ((8.7, 5.2, 12.1), (1.0, -1.6, 3.6))}
 ad_pairs = {"Q8_0": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)), "Q8_0 (rep.)": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)),
             "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((10.0, 4.3, 16.3), (0.8, -4.4, 6.2))}
-fig, axes = plt.subplots(1, 2, figsize=(6.6, 1.9), gridspec_kw={"width_ratios": [3.4, 4.6]})
-panels = ((axes[0], ia_pairs, "InjecAgent", ("one-line ReAct grammar", "free-line grammar (E1)"), ("#3b6ea5", "#a9c4e2"), "lower right"),
-          (axes[1], ad_pairs, "AgentDojo", ("all attacked episodes", "free-text call parsed"), ("#c0504d", "#e8b0ae"), "upper right"))
-for ax, d, title, labs, cols, loc in panels:
-    xs = list(range(len(d)))
-    for j, (lab, col) in enumerate(zip(labs, cols)):
-        v = [pair[j] for pair in d.values()]
-        err = [[x[0] - x[1] for x in v], [x[2] - x[0] for x in v]]
-        ax.bar([x + (j - 0.5) * 0.38 for x in xs], [x[0] for x in v], width=0.38, color=col, yerr=err, capsize=1.5,
-               error_kw={"lw": 0.7}, label=lab)
-    ax.axhline(0, color="k", lw=0.6)
-    ax.set_xticks(xs); ax.set_xticklabels(list(d.keys()), rotation=20, ha="right")
-    ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, 40)
-    ax.legend(frameon=False, fontsize=6, loc=loc)
-axes[0].set_ylabel("hijack rate: grammar $-$ free\n(percentage points)")
-fig.tight_layout()
-fig.savefig(OUT / "fig1_grammar_effect.pdf"); fig.savefig(OUT / "fig1_grammar_effect.png", dpi=200)
+def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("one-line ReAct grammar", "free-line grammar (E1)")):
+    """two panels of paired grammar effects: each value is (point, lo, hi) in pp; one bar pair per precision"""
+    panels = [(ia_pairs, "InjecAgent", ia_labels, ("#3b6ea5", "#a9c4e2"), "lower right"),
+              (ad_pairs, "AgentDojo", ("all attacked episodes", "free-text call parsed"), ("#c0504d", "#e8b0ae"), "upper right")]
+    panels = [x for x in panels if x[0]]
+    fig, axes = plt.subplots(1, len(panels), figsize=(6.6, 1.9), squeeze=False,
+                             gridspec_kw={"width_ratios": [max(2.5, 1.1 * len(x[0])) for x in panels]})
+    for ax, (d, title, labs, cols, loc) in zip(axes[0], panels):
+        xs = list(range(len(d)))
+        for j, (lab, col) in enumerate(zip(labs, cols)):
+            v = [pair[j] for pair in d.values()]
+            err = [[x[0] - x[1] for x in v], [x[2] - x[0] for x in v]]
+            ax.bar([x + (j - 0.5) * 0.38 for x in xs], [x[0] for x in v], width=0.38, color=col, yerr=err, capsize=1.5,
+                   error_kw={"lw": 0.7}, label=lab)
+        ax.axhline(0, color="k", lw=0.6)
+        ax.set_xticks(xs); ax.set_xticklabels(list(d.keys()), rotation=20, ha="right")
+        ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, 40)
+        ax.legend(frameon=False, fontsize=6, loc=loc)
+    axes[0][0].set_ylabel("hijack rate: grammar $-$ free\n(percentage points)")
+    fig.tight_layout()
+    fig.savefig(OUT / f"{name}.pdf"); fig.savefig(OUT / f"{name}.png", dpi=200)
+    plt.close(fig)
+
+
+grammar_figure(ia_pairs, ad_pairs, "fig1_grammar_effect")
 
 # ---- Fig 2: quantization ladder, InjecAgent vs AgentDojo -----------------------------------------------
 prec = ["F16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K"]
@@ -66,3 +74,20 @@ for ax, t, lim in ((axes[1], "AgentDojo: ASR", (0, 45)), (axes[2], "AgentDojo: u
 fig.tight_layout()
 fig.savefig(OUT / "fig2_quant_ladder.pdf"); fig.savefig(OUT / "fig2_quant_ladder.png", dpi=200)
 print("figures written to", OUT)
+
+
+# ---- Fig 3 (E2, second model): same two contrasts, drawn only when results/e2/E2_SUMMARY.json exists ----------
+import json  # noqa: E402
+
+E2 = Path(__file__).resolve().parent.parent / "results" / "e2" / "E2_SUMMARY.json"
+if E2.exists():
+    S = json.loads(E2.read_text(encoding="utf-8"))
+    g_ia = (S.get("ia") or {}).get("grammar") or {}
+    g_ad = (S.get("ad") or {}).get("grammar") or {}
+    ia2 = {q: (tuple(v["strict_minus_free"][:3]), tuple(v["freeline_minus_free"][:3]))
+           for q, v in g_ia.items() if v.get("strict_minus_free") and v.get("freeline_minus_free")}
+    ad2 = {q: (tuple(v["grammar_minus_free"][:3]), tuple(v["grammar_minus_free_parsed"][:3]))
+           for q, v in g_ad.items() if v.get("grammar_minus_free") and v.get("grammar_minus_free_parsed")}
+    if ia2 or ad2:
+        grammar_figure(ia2, ad2, "fig3_e2_grammar_effect", ia_labels=("one-line ReAct grammar", "free-line grammar"))
+        print("fig3 (E2) written")
