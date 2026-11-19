@@ -19,6 +19,7 @@ DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole
 SLOTS = json.loads(os.environ.get("FB_SLOTS", '__SLOTS__'))  # llama-server slots per quant, e.g. {"Q8_0": 1}; default 4
 SLOT_CTX = int(os.environ.get("FB_SLOT_CTX", "__SLOT_CTX__"))  # context per slot; full-attention 8B models need < 20480 x 4 on one T4
 SPLIT = json.loads('__SPLIT__')  # quants served across both GPUs ("0,1"), one after another, before the per-GPU queue
+AD_TOOL_DELIM = os.environ.get("FB_AD_TOOL_DELIM", "__AD_TOOL_DELIM__")  # AgentDojo text arms: role for tool results ('user' for Ministral-3)
 COLAB_STEPS = json.loads('__COLAB_STEPS__')  # Colab only: [[mode, quants, arms, slots, slot_ctx], ...] in this order; [] elsewhere
 if COLAB_STEPS:  # outputs on Google Drive (via a space-free symlink), scratch on local disk, per-case runs kept
     DRIVE = Path("/content/drive/MyDrive/Research Papers - Colab/four-bits-e2")
@@ -286,7 +287,8 @@ def ad_jobs(q, port, shards):
                     if part:
                         cmds.append(f"{PY} harness/run_agentdojo.py --port {port} --arm {arm} --defense {dfn} --suite {suite} "
                                     f"--attack {attack} --user-tasks {' '.join(part)} --tag {tag} --shard {suite}{k} --logdir {W}/runs --force-rerun"
-                                    + ("" if k == 0 else " --no-capability"))
+                                    + ("" if k == 0 else " --no-capability")
+                                    + (f" --tool-delimiter {AD_TOOL_DELIM}" if arm != "native" and AD_TOOL_DELIM != "tool" else ""))
             jobs.append((f"{tag}_{attack}", cmds))
     return jobs
 

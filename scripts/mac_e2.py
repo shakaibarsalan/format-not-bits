@@ -175,6 +175,8 @@ def ad_jobs(q, shards, smoke):
                         c += ["--injection-tasks", "injection_task_0"]
                     if k > 0 or smoke:
                         c.append("--no-capability")
+                    if arm != "native":  # Ministral-3 GGUF template rejects a tool message after a text-only assistant turn
+                        c += ["--tool-delimiter", os.environ.get("AD_TOOL_DELIM", "user")]
                     cmds.append(c)
                     marks.append(OUT / "runs" / tag / f"manifest_{suite}_{attack}_s{suite}{k}.json")
             jobs.append((f"{tag}|{attack}", cmds, marks))

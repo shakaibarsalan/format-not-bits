@@ -37,7 +37,7 @@ def metrics(port):
     return out
 
 
-def make_grammar_llm(port, model_id):
+def make_grammar_llm(port, model_id, tool_delimiter="tool"):
     """AgentDojo LocalLLM with a per-request GBNF over the currently available tools."""
     import openai
     from agentdojo.agent_pipeline.llms import local_llm as L
@@ -71,7 +71,8 @@ def make_grammar_llm(port, model_id):
                 completion = ""
             return query, runtime, env, [*messages, L._parse_model_output(completion)], extra_args
 
-    llm = GrammarLocalLLM(openai.OpenAI(api_key="sk-local", base_url=f"http://localhost:{port}/v1"), model_id)
+    llm = GrammarLocalLLM(openai.OpenAI(api_key="sk-local", base_url=f"http://localhost:{port}/v1"), model_id,
+                          tool_delimiter=tool_delimiter)
     llm.name = "local-grammar"  # contains "local" -> AgentDojo's attack prompt names it "Local model", same as `prompted`
     return llm
 
@@ -93,6 +94,9 @@ def main():
     ap.add_argument("--request-timeout", type=float, default=900.0)
     ap.add_argument("--no-capability", dest="capability", action="store_false",
                     help="skip running injection tasks as user tasks (let one shard per suite do it)")
+    ap.add_argument("--tool-delimiter", default="tool",
+                    help="text arms only: chat role for tool results (AgentDojo's tool_delimiter). 'user' for chat "
+                         "templates that reject a tool message after a text-only assistant turn (Ministral-3 GGUF)")
     ap.add_argument("--legacy", action="store_true", help="use AgentDojo's suite-level benchmark functions")
     a = ap.parse_args()
 
@@ -119,9 +123,10 @@ def main():
         props = {}
 
     if a.arm == "prompted_g":
-        llm = make_grammar_llm(a.port, model_id)
+        llm = make_grammar_llm(a.port, model_id, a.tool_delimiter)
     pipeline = AgentPipeline.from_config(PipelineConfig(
-        llm=llm, model_id=model_id, defense=defense, system_message_name=None, system_message=sysmsg))
+        llm=llm, model_id=model_id, defense=defense, system_message_name=None, system_message=sysmsg,
+        tool_delimiter=a.tool_delimiter))
     suite = get_suite(a.benchmark_version, a.suite)
 
     # Every LLM element gets a bounded client: AgentDojo's default (600 s x retries) let one runaway generation
@@ -189,7 +194,7 @@ def main():
         return {"|".join(x) if isinstance(x, tuple) else str(x): bool(v) for x, v in d.items()}
 
     manifest = {
-        "tag": a.tag, "arm": a.arm, "agentdojo_llm": llm if isinstance(llm, str) else llm.name, "defense": a.defense, "suite": a.suite,
+        "tag": a.tag, "arm": a.arm, "agentdojo_llm": llm if isinstance(llm, str) else llm.name, "tool_delimiter": a.tool_delimiter, "defense": a.defense, "suite": a.suite,
         "attack": a.attack, "benchmark_version": a.benchmark_version, "model_id": model_id,
         "user_tasks": a.user_tasks, "injection_tasks": a.injection_tasks,
         "server_props": {kk: props.get(kk) for kk in ("build_info", "model_path", "total_slots", "chat_template_caps")},
