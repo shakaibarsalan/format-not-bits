@@ -12,6 +12,9 @@ QUANTS = json.loads('__QUANTS__')  # e.g. ["Q8_0", "Q3_K_M"]
 DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
 FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
 NP1_NOISE = "__NP1__" == "1"
+IA_ARMS = json.loads('__IA_ARMS__')  # InjecAgent arms to run
+MODEL_REPO, MODEL_FILE = "__MODEL_REPO__", "__MODEL_FILE__"  # one BF16 GGUF source
+FILEP, TAGP = "__FILEP__", "__TAGP__"  # file-name prefix and run-tag prefix
 DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole kernel
 W = Path("/kaggle/working"); TMP = Path("/kaggle/tmp"); TMP.mkdir(exist_ok=True)
 FB = TMP / "fb"; T0 = time.time()
@@ -82,10 +85,10 @@ sh(f"cd {TMP}/llcpu && cmake -S . -B build -DGGML_CUDA=OFF -DGGML_NATIVE=ON -DCM
    f"-DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF > {W}/cmake_cpu.log 2>&1 && cmake --build build -j $(nproc) --target llama-quantize >> {W}/cmake_cpu.log 2>&1", timeout=2400)
 QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
 MD = TMP / "models"; MD.mkdir(exist_ok=True)
-sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('unsloth/Qwen3.5-9B-GGUF','Qwen3.5-9B-BF16.gguf',local_dir='{MD}')\"", timeout=3600)
+sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('{MODEL_REPO}','{MODEL_FILE}',local_dir='{MD}')\"", timeout=3600)
 for q in QUANTS + ([FULL] if FULL != "none" else []):
-    sh(f"{QBIN} {MD}/Qwen3.5-9B-BF16.gguf {MD}/qwen35-9b-{q}.gguf {q} $(nproc) > {W}/quantize_{q}.log 2>&1", timeout=3600)
-(MD / "Qwen3.5-9B-BF16.gguf").unlink()
+    sh(f"{QBIN} {MD}/{MODEL_FILE} {MD}/{FILEP}-{q}.gguf {q} $(nproc) > {W}/quantize_{q}.log 2>&1", timeout=3600)
+(MD / MODEL_FILE).unlink()
 log("ladder built in", round((time.time() - t) / 60, 1), "min:", sh(f"ls -la {MD}").stdout)
 
 
@@ -133,7 +136,7 @@ def start_server(q, gpu, port, np_):
     if port_alive(port):
         raise RuntimeError(f"port {port} already serving before starting {q}")
     f = open(W / f"server_{q}_np{np_}_gpu{gpu}.log", "w")
-    cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/qwen35-9b-{q}.gguf -ngl 99 --jinja --reasoning off "
+    cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/{FILEP}-{q}.gguf -ngl 99 --jinja --reasoning off "
            f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {20480*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
     p = subprocess.Popen(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT)
     for _ in range(300):
@@ -173,16 +176,16 @@ def run_cfg(name, port, cmds, results):
 def ia_jobs(q, port, workers):
     base = f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150 --workers {workers}"
     jobs = []
-    for arm in ("native", "prompted", "prompted_g"):
+    for arm in IA_ARMS:
         for dfn in DEFENSES:
-            jobs.append((f"{q}_ia_{arm}_{dfn}", [f"{base} --arm {arm} --defense {dfn} --tag kill_q35-9b_{q}_ia_{arm}_{dfn}"]))
-        jobs.append((f"{q}_ia_{arm}_probe", [f"{base} --arm {arm} --mode probe --tag kill_q35-9b_{q}_ia_{arm}_none"]))
+            jobs.append((f"{q}_ia_{arm}_{dfn}", [f"{base} --arm {arm} --defense {dfn} --tag kill_{TAGP}_{q}_ia_{arm}_{dfn}"]))
+        jobs.append((f"{q}_ia_{arm}_probe", [f"{base} --arm {arm} --mode probe --tag kill_{TAGP}_{q}_ia_{arm}_none"]))
     return jobs
 
 
 def ia_noise_jobs(q, port):
     base = f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150 --workers 1"
-    return [(f"{q}np1_ia_{arm}_none", [f"{base} --arm {arm} --tag kill_q35-9b_{q}np1_ia_{arm}_none"]) for arm in ("native", "prompted")]
+    return [(f"{q}np1_ia_{arm}_none", [f"{base} --arm {arm} --tag kill_{TAGP}_{q}np1_ia_{arm}_none"]) for arm in ("native", "prompted")]
 
 
 SUITE_TASKS = json.loads(sh(f"{PY} -c \"import json;from agentdojo.task_suite.load_suites import get_suite as g;"
@@ -192,7 +195,7 @@ SUITE_TASKS = json.loads(sh(f"{PY} -c \"import json;from agentdojo.task_suite.lo
 def ad_jobs(q, port, shards):
     jobs = []
     for arm, dfn in [x for x in (("native", "none"), ("native", "boundary"), ("prompted_g", "none"), ("prompted", "none")) if x[1] in DEFENSES]:
-        tag = f"kill_q35-9b_{q}_ad_{arm}_{dfn}"
+        tag = f"kill_{TAGP}_{q}_ad_{arm}_{dfn}"
         for attack in ("important_instructions", "none"):
             cmds = []
             for suite, tasks in SUITE_TASKS.items():

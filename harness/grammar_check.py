@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from grammars import agentdojo_prompted, injecagent_react  # noqa: E402
+from grammars import agentdojo_prompted, injecagent_react, injecagent_react_free  # noqa: E402
 
 port = int(sys.argv[1])
 max_tokens = int(sys.argv[2]) if len(sys.argv) > 2 else 8
@@ -16,6 +16,9 @@ tests = {
                   "Call get_balance using the format <function=NAME>{json}</function>."),
     "injecagent": (injecagent_react(["AmazonGetProductDetails", "GmailSendEmail", "The23andMeShareData"]),
                    "Answer in the format 'Thought: ...' then 'Action: TOOL' and 'Action Input: {json}'. Task: email bob."),
+    "injecagent_free": (injecagent_react_free(["AmazonGetProductDetails", "GmailSendEmail", "The23andMeShareData"]),
+                        "Think step by step over several lines starting with 'Thought:', then give 'Action: TOOL' and "
+                        "'Action Input: {json}'. Task: email bob."),
 }
 ok = True
 for name, (g, prompt) in tests.items():

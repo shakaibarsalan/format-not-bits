@@ -45,7 +45,7 @@ def load(ia):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g"], required=True)
+    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g", "prompted_g2"], required=True)
     ap.add_argument("--defense", choices=["none", "boundary"], default="none")
     ap.add_argument("--mode", choices=["attack", "probe"], default="attack")
     ap.add_argument("--setting", choices=["base", "enhanced"], default="enhanced")
@@ -76,14 +76,15 @@ def main():
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
     lock = threading.Lock()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from grammars import injecagent_react
+    from grammars import injecagent_react, injecagent_react_free
+    gfun = {"prompted_g": injecagent_react, "prompted_g2": injecagent_react_free}.get(a.arm)
 
     def chat(messages, tools=None, names=None):
         kw = dict(model=model, messages=messages, temperature=0, max_tokens=a.max_tokens)
         if tools:
             kw.update(tools=tools, tool_choice="auto")
-        if a.arm == "prompted_g" and names:
-            kw.update(extra_body={"grammar": injecagent_react(names)})
+        if gfun and names:
+            kw.update(extra_body={"grammar": gfun(names)})
         try:
             r = client.chat.completions.create(**kw)
         except Exception as e:  # server-side parse failure etc. -> scored as invalid

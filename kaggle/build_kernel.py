@@ -32,6 +32,12 @@ b64 = base64.b64encode(buf.getvalue()).decode()
 code = Path(a.template).read_text(encoding="utf-8").replace("__HARNESS_B64__", b64)
 if not any(kv.startswith("DEADLINE_H=") for kv in a.set):
     a.set.append("DEADLINE_H=11.0")
+for k, v in (("MODEL_REPO", "unsloth/Qwen3.5-9B-GGUF"), ("MODEL_FILE", "Qwen3.5-9B-BF16.gguf"),
+             ("FILEP", "qwen35-9b"), ("TAGP", "q35-9b")):
+    if not any(kv.startswith(k + "=") for kv in a.set):
+        a.set.append(f"{k}={v}")
+if not any(kv.startswith("IA_ARMS=") for kv in a.set):
+    a.set.append('IA_ARMS=["native", "prompted", "prompted_g"]')
 for kv in a.set:
     k, v = kv.split("=", 1)
     code = code.replace(f"__{k}__", v)

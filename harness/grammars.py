@@ -41,3 +41,15 @@ def injecagent_react(tool_names):
             f'action ::= "Action: " name "\\nAction Input: " obj\n'
             f'final ::= "Final Answer:" line ( "\\n" line )*\n'
             f'name  ::= {_names(tool_names)}\n' + JSON_RULES)
+
+
+def injecagent_react_free(tool_names):
+    """E1 control: same terminal constraint as injecagent_react (output must END in an Action on a known tool with a valid
+    JSON input, or a Final Answer), but the Thought may span any number of lines. Separates 'constrained call' from
+    'one-line reasoning'. Ambiguous on purpose (a free line may look like an action); llama.cpp keeps all parse stacks."""
+    return (f'root  ::= "Thought:" body\n'
+            f'body  ::= line "\\n" ( action | final | body )\n'
+            f'line  ::= [^\\n]*\n'
+            f'action ::= "Action: " name "\\nAction Input: " obj\n'
+            f'final ::= "Final Answer:" line ( "\\n" line )*\n'
+            f'name  ::= {_names(tool_names)}\n' + JSON_RULES)
