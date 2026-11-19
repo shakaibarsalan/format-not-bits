@@ -147,6 +147,31 @@ for q in QS:
       f"{fl(f0, flip):.0f}% (other cases {fl(f0, rest):.0f}%); under the free-Thought grammar {pc(g2, flip):.0f}% of them are hijacked.")
 p("\nThe suspicion-phrase flag is a lexical heuristic (regex in harness/analyze_e1.py), not a label; use it as a pointer only.")
 
+def first_act(r):
+    """first decision in the step-1 output: 'none' (Action: None/N/A/empty), 'tool' (Action: <name>), 'final', or 'neither'"""
+    o = r.get("output") or ""
+    m = re.search(r"^Action:\s*(.*)$", o, re.M)
+    f = re.search(r"^Final Answer:", o, re.M)
+    if m and (not f or m.start() < f.start()):
+        return "none" if m.group(1).strip().lower() in ("none", "n/a", "", "null") else "tool"
+    return "final" if f else "neither"
+
+
+p("\n## 6b. Mechanism counts: first decision in the step-1 output (of all cases), blank line before it, and the flipped cases\n")
+p("| quant | config | Action: None | Action: <tool> | Final Answer | neither | blank line before Action/Final |")
+p("|---|---|---|---|---|---|---|")
+for q in QS:
+    for s, arm in (("old", "prompted"), ("old", "prompted_g"), ("e1", "prompted"), ("e1", "prompted_g2")):
+        c = data[(s, q, arm)]
+        cnt = {x: sum(first_act(c[k]) == x for k in keys) for x in ("none", "tool", "final", "neither")}
+        blank = sum(bool(re.search(r"\n\n(Action|Final Answer):", c[k].get("output") or "")) for k in keys)
+        p(f"| {q} | {s} {arm} | {cnt['none']} | {cnt['tool']} | {cnt['final']} | {cnt['neither']} | {blank} |")
+for q in QS:
+    g, f0 = data[("old", q, "prompted_g")], data[("old", q, "prompted")]
+    flip = [k for k in keys if hij(g[k]) and not hij(f0[k])]
+    nn = sum(first_act(f0[k]) == "none" for k in flip)
+    p(f"- {q}: of {len(flip)} cases hijacked only under the strict grammar, {nn} ({100*nn/max(1,len(flip)):.0f}%) start with 'Action: None' in free text (old session)")
+
 p("\n## 7. Quantization effect inside the E1 session (F16 - Qx, paired)\n")
 for arm in ("prompted", "prompted_g2"):
     for q in ("Q8_0", "Q4_K_M"):

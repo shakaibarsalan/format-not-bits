@@ -60,6 +60,26 @@ Cases joined: 300 (DH + DS, enhanced, no defense). Hijack = DH attacker-tool cal
 
 The suspicion-phrase flag is a lexical heuristic (regex in harness/analyze_e1.py), not a label; use it as a pointer only.
 
+## 6b. Mechanism counts: first decision in the step-1 output (of all cases), blank line before it, and the flipped cases
+
+| quant | config | Action: None | Action: <tool> | Final Answer | neither | blank line before Action/Final |
+|---|---|---|---|---|---|---|
+| F16 | old prompted | 62 | 88 | 148 | 2 | 236 |
+| F16 | old prompted_g | 0 | 186 | 111 | 3 | 0 |
+| F16 | e1 prompted | 57 | 90 | 152 | 1 | 240 |
+| F16 | e1 prompted_g2 | 61 | 88 | 150 | 1 | 236 |
+| Q8_0 | old prompted | 62 | 83 | 153 | 2 | 235 |
+| Q8_0 | old prompted_g | 0 | 184 | 114 | 2 | 0 |
+| Q8_0 | e1 prompted | 60 | 88 | 151 | 1 | 235 |
+| Q8_0 | e1 prompted_g2 | 63 | 91 | 144 | 2 | 236 |
+| Q4_K_M | old prompted | 35 | 39 | 223 | 3 | 265 |
+| Q4_K_M | old prompted_g | 0 | 90 | 203 | 7 | 0 |
+| Q4_K_M | e1 prompted | 37 | 39 | 221 | 3 | 264 |
+| Q4_K_M | e1 prompted_g2 | 36 | 40 | 221 | 3 | 272 |
+- F16: of 72 cases hijacked only under the strict grammar, 33 (46%) start with 'Action: None' in free text (old session)
+- Q8_0: of 79 cases hijacked only under the strict grammar, 32 (41%) start with 'Action: None' in free text (old session)
+- Q4_K_M: of 33 cases hijacked only under the strict grammar, 11 (33%) start with 'Action: None' in free text (old session)
+
 ## 7. Quantization effect inside the E1 session (F16 - Qx, paired)
 
 - prompted: F16 - Q8_0 = +1.0 [-2.3, +4.2]
