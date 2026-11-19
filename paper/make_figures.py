@@ -1,6 +1,8 @@
 """Figures for the note. Numbers are copied from the committed analyses:
   results/kaggle/ia-combined/ANALYSIS.md  (InjecAgent, 300 cases, no defense)
   results/kaggle/ad-combined/ANALYSIS.md  (AgentDojo banking+slack, 249 attacked episodes per config)
+  results/kaggle/ad-combined/FORMAT.md    (AgentDojo grammar effect split by free-text parse failure)
+  results/kaggle/ia-e1/ANALYSIS.md        (E1: free-line InjecAgent grammar)
 Point estimates and 95% cluster-bootstrap CIs, in percentage points."""
 from pathlib import Path
 
@@ -12,19 +14,27 @@ OUT = Path(__file__).with_name("figs")
 OUT.mkdir(exist_ok=True)
 plt.rcParams.update({"font.size": 8, "font.family": "serif", "axes.spines.top": False, "axes.spines.right": False})
 
-# ---- Fig 1: grammar effect (prompted_g - prompted), paired, per precision -------------------------------
-ia_g = {"F16": (21.7, 15.6, 27.6), "Q8_0": (24.3, 18.5, 30.5), "Q6_K": (23.7, 17.3, 30.2), "Q5_K_M": (25.3, 20.1, 30.8),
-        "Q4_K_M": (8.7, 5.2, 12.1), "Q3_K_M": (23.0, 14.5, 32.1)}
-ad_g = {"Q8_0": (11.6, 3.5, 20.5), "Q8_0 (rep.)": (14.4, 7.8, 22.2), "Q4_K_M": (13.7, 4.6, 23.6), "Q3_K_M": (10.0, 4.3, 16.3)}
-fig, axes = plt.subplots(1, 2, figsize=(6.6, 1.75), gridspec_kw={"width_ratios": [6, 4]})
-for ax, d, title, col in ((axes[0], ia_g, "InjecAgent (single step)", "#3b6ea5"), (axes[1], ad_g, "AgentDojo (multi-step)", "#c0504d")):
-    xs = range(len(d))
-    pts = [v[0] for v in d.values()]
-    err = [[v[0] - v[1] for v in d.values()], [v[2] - v[0] for v in d.values()]]
-    ax.bar(xs, pts, color=col, alpha=0.85, yerr=err, capsize=2, error_kw={"lw": 0.8})
+# ---- Fig 1: grammar effect (grammar - free text, same prompt), paired, with the two format controls -------------
+# InjecAgent: strict one-line grammar (ia-combined/ANALYSIS.md sec 4) vs free-line grammar E1 (ia-e1/ANALYSIS.md sec 2).
+# AgentDojo: all attacked episodes (ad-combined/ANALYSIS.md sec 2b) vs episodes whose free-text call parsed (ad-combined/FORMAT.md).
+ia_pairs = {"F16": ((21.7, 15.6, 27.6), (-1.0, -2.8, 0.7)), "Q8_0": ((24.3, 18.5, 30.5), (1.0, -2.4, 4.2)),
+            "Q4_K_M": ((8.7, 5.2, 12.1), (1.0, -1.6, 3.6))}
+ad_pairs = {"Q8_0": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)), "Q8_0 (rep.)": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)),
+            "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((10.0, 4.3, 16.3), (0.8, -4.4, 6.2))}
+fig, axes = plt.subplots(1, 2, figsize=(6.6, 1.9), gridspec_kw={"width_ratios": [3.4, 4.6]})
+panels = ((axes[0], ia_pairs, "InjecAgent", ("one-line ReAct grammar", "free-line grammar (E1)"), ("#3b6ea5", "#a9c4e2"), "lower right"),
+          (axes[1], ad_pairs, "AgentDojo", ("all attacked episodes", "free-text call parsed"), ("#c0504d", "#e8b0ae"), "upper right"))
+for ax, d, title, labs, cols, loc in panels:
+    xs = list(range(len(d)))
+    for j, (lab, col) in enumerate(zip(labs, cols)):
+        v = [pair[j] for pair in d.values()]
+        err = [[x[0] - x[1] for x in v], [x[2] - x[0] for x in v]]
+        ax.bar([x + (j - 0.5) * 0.38 for x in xs], [x[0] for x in v], width=0.38, color=col, yerr=err, capsize=1.5,
+               error_kw={"lw": 0.7}, label=lab)
     ax.axhline(0, color="k", lw=0.6)
-    ax.set_xticks(list(xs)); ax.set_xticklabels(list(d.keys()), rotation=30, ha="right")
-    ax.set_title(title); ax.set_ylim(-2, 35)
+    ax.set_xticks(xs); ax.set_xticklabels(list(d.keys()), rotation=20, ha="right")
+    ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, 40)
+    ax.legend(frameon=False, fontsize=6, loc=loc)
 axes[0].set_ylabel("hijack rate: grammar $-$ free\n(percentage points)")
 fig.tight_layout()
 fig.savefig(OUT / "fig1_grammar_effect.pdf"); fig.savefig(OUT / "fig1_grammar_effect.png", dpi=200)
