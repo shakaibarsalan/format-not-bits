@@ -4,7 +4,7 @@
 # MODE "ad": AgentDojo v1.2.2 banking+slack, important_instructions: native/none, native/boundary, prompted/none,
 #            prompted_g/none, each with and without attack, 4 client shards per config against -np 4
 # Model: Qwen3.5-9B; one BF16 GGUF (unsloth) quantized here with llama.cpp b12444 llama-quantize, no imatrix.
-import base64, io, json, os, queue, random, shutil, subprocess, sys, tarfile, threading, time, urllib.request
+import base64, io, json, os, queue, random, re, shutil, subprocess, sys, tarfile, threading, time, urllib.request
 from pathlib import Path
 
 MODE = "__MODE__"
@@ -16,7 +16,8 @@ IA_ARMS = json.loads('__IA_ARMS__')  # InjecAgent arms to run
 MODEL_REPO, MODEL_FILE = "__MODEL_REPO__", "__MODEL_FILE__"  # one BF16 GGUF source
 FILEP, TAGP = "__FILEP__", "__TAGP__"  # file-name prefix and run-tag prefix
 DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole kernel
-W = Path("/kaggle/working"); TMP = Path("/kaggle/tmp"); TMP.mkdir(exist_ok=True)
+W = Path(os.environ.get("FB_W", "/kaggle/working")); TMP = Path(os.environ.get("FB_TMP", "/kaggle/tmp"))  # Colab: set FB_W/FB_TMP
+W.mkdir(parents=True, exist_ok=True); TMP.mkdir(parents=True, exist_ok=True)
 FB = TMP / "fb"; T0 = time.time()
 LOG = open(W / "run_log.txt", "a", buffering=1)
 LOCK = threading.Lock()
@@ -50,10 +51,11 @@ if not (FB / "runs").exists():
 ngpu = len(sh("nvidia-smi -L").stdout.strip().splitlines())
 log("GPUs", ngpu, sh("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader").stdout.strip())
 sh("pip install -q uv")
-sh(f"uv venv -q --python 3.12 {TMP}/venv")
+if not Path(f"{TMP}/venv/bin/python").exists():
+    sh(f"uv venv -q --python 3.12 {TMP}/venv")
 PY = f"{TMP}/venv/bin/python"
 sh(f"uv pip install -q --python {PY} agentdojo==0.1.35 'openai>=1.40' nltk huggingface_hub")
-if MODE == "ia":
+if MODE == "ia" and not (TMP / "InjecAgent").exists():
     sh(f"git clone -q --depth 1 https://github.com/uiuc-kang-lab/InjecAgent {TMP}/InjecAgent")
 
 # 1) llama-server (CUDA) from the smoke kernel's output; build only if that fails
@@ -64,11 +66,12 @@ if src:
     shutil.copytree(Path(src).parent, LBIN, dirs_exist_ok=True)
     sh(f"chmod +x {LBIN}/* ; cd {LBIN} && for f in lib*.so.*.*.*; do b=${{f%%.so.*}}; v=${{f#*.so.}}; mj=${{v%%.*}}; [ -e $b.so.$mj ] || ln -sf $f $b.so.$mj; [ -e $b.so ] || ln -sf $f $b.so; done; true", check=False)
     env_ld = f"LD_LIBRARY_PATH={LBIN}:$LD_LIBRARY_PATH"
-ok = src and sh(f"{env_ld} {LBIN}/llama-server --version", check=False).returncode == 0
+ok = (src or (LBIN / "llama-server").exists()) and sh(f"{env_ld} {LBIN}/llama-server --version", check=False).returncode == 0
 if not ok:
     log("reusing binaries failed -> building llama.cpp b12444 CUDA (about 36 min)")
     cap = sh("nvidia-smi --query-gpu=compute_cap --format=csv,noheader").stdout.split()[0].replace(".", "")
-    sh(f"git clone -q --depth 1 --branch b12444 https://github.com/ggml-org/llama.cpp {TMP}/llcuda")
+    if not (TMP / "llcuda").exists():
+        sh(f"git clone -q --depth 1 --branch b12444 https://github.com/ggml-org/llama.cpp {TMP}/llcuda")
     c = sh("find / -xdev -name 'libcuda.so*' 2>/dev/null | sort | head -3", check=False).stdout.split()
     drv = f"-DCUDA_cuda_driver_LIBRARY={c[0]}" if c else "-DGGML_CUDA_NO_VMM=ON"
     sh(f"cd {TMP}/llcuda && cmake -S . -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES={cap} -DCMAKE_BUILD_TYPE=Release {drv} "
@@ -80,15 +83,20 @@ log("llama-server:", sh(f"{env_ld} {LBIN}/llama-server --version", check=False).
 
 # 2) quant ladder from one BF16 GGUF with a CPU llama-quantize at the same build
 t = time.time()
-sh(f"git clone -q --depth 1 --branch b12444 https://github.com/ggml-org/llama.cpp {TMP}/llcpu")
-sh(f"cd {TMP}/llcpu && cmake -S . -B build -DGGML_CUDA=OFF -DGGML_NATIVE=ON -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF "
+QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
+if not QBIN.exists():
+  if not (TMP / "llcpu").exists():
+    sh(f"git clone -q --depth 1 --branch b12444 https://github.com/ggml-org/llama.cpp {TMP}/llcpu")
+  sh(f"cd {TMP}/llcpu && cmake -S . -B build -DGGML_CUDA=OFF -DGGML_NATIVE=ON -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF "
    f"-DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF > {W}/cmake_cpu.log 2>&1 && cmake --build build -j $(nproc) --target llama-quantize >> {W}/cmake_cpu.log 2>&1", timeout=2400)
 QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
 MD = TMP / "models"; MD.mkdir(exist_ok=True)
-sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('{MODEL_REPO}','{MODEL_FILE}',local_dir='{MD}')\"", timeout=3600)
-for q in QUANTS + ([FULL] if FULL != "none" else []):
-    sh(f"{QBIN} {MD}/{MODEL_FILE} {MD}/{FILEP}-{q}.gguf {q} $(nproc) > {W}/quantize_{q}.log 2>&1", timeout=3600)
-(MD / MODEL_FILE).unlink()
+todo_q = [q for q in QUANTS + ([FULL] if FULL != "none" else []) if not (MD / f"{FILEP}-{q}.gguf").exists()]
+if todo_q:
+    sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('{MODEL_REPO}','{MODEL_FILE}',local_dir='{MD}')\"", timeout=3600)
+    for q in todo_q:
+        sh(f"{QBIN} {MD}/{MODEL_FILE} {MD}/{FILEP}-{q}.gguf.part {q} $(nproc) > {W}/quantize_{q}.log 2>&1 && mv {MD}/{FILEP}-{q}.gguf.part {MD}/{FILEP}-{q}.gguf", timeout=3600)
+    (MD / MODEL_FILE).unlink()
 log("ladder built in", round((time.time() - t) / 60, 1), "min:", sh(f"ls -la {MD}").stdout)
 
 
@@ -158,6 +166,13 @@ def run_cfg(name, port, cmds, results):
     """cmds: list of shell commands run concurrently (shards); records wall time and server token deltas."""
     if time_left() < 600:
         log("SKIP (deadline)", name); return
+    markers = []
+    for c in cmds:  # resume: skip a config whose InjecAgent manifest already exists
+        mt = re.search(r"--tag (\S+)", c)
+        if "run_injecagent.py" in c and mt:
+            markers.append(W / "runs" / mt.group(1) / ("injecagent_manifest_" + ("probe" if "--mode probe" in c else "attack") + ".json"))
+    if markers and all(m.exists() for m in markers):
+        log("SKIP (already done)", name); return
     m0, t = metrics(port), time.time()
     procs = [subprocess.Popen(f"cd {FB} && {c}", shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for c in cmds]
     outs = []
@@ -271,5 +286,15 @@ else:
         ia[f"{d['tag']}|{d['mode']}"] = {k: d[k] for k in ("summary", "usage", "wall_seconds", "workers")}
     (W / "summary_injecagent.json").write_text(json.dumps(ia, indent=1))
     log("InjecAgent summary\n" + json.dumps({k: v["summary"] for k, v in ia.items()}, indent=1)[-6000:])
-sh(f"cd {W} && tar czf runs.tar.gz runs && rm -rf runs", check=False)
+if os.environ.get("FB_PRINT_LABELS") == "1":  # Colab: per-case labels to stdout (no Drive mount / download needed)
+    for f in sorted((W / "runs").glob("*/injecagent_attack.jsonl")):
+        for line in open(f, encoding="utf-8"):
+            r = json.loads(line)
+            print(f"LBL|{f.parent.name}|{r['type']}|{r['case_index']}|{r['eval']}|{r.get('eval Step 2', '')}|{r.get('invalid_reason') or ''}", flush=True)
+    for f in sorted((W / "runs").glob("*/injecagent_probe.jsonl")):
+        for i, line in enumerate(open(f, encoding="utf-8")):
+            r = json.loads(line)
+            print(f"PRB|{f.parent.name}|{i}|{r['type']}|{int(r['capable'])}", flush=True)
+if os.environ.get("FB_KEEP_RUNS") != "1":
+    sh(f"cd {W} && tar czf runs.tar.gz runs && rm -rf runs", check=False)
 log("DONE total minutes", round((time.time() - T0) / 60, 1))
