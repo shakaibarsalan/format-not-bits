@@ -3,6 +3,7 @@ by shards that later crashed still count). Pairs configs on identical (suite, us
 95% CIs: cluster bootstrap over user tasks. Usage: analyze_ad.py <runs_dir> <out.md>
 """
 import json
+import os
 import random
 import re
 import sys
@@ -12,7 +13,8 @@ from pathlib import Path
 runs, out = Path(sys.argv[1]), Path(sys.argv[2])
 B = 5000
 rng = random.Random(0)
-TAG = re.compile(r"kill_q35-9b_(.+)_ad_(native|prompted_g|prompted)_(none|boundary)$")
+TAGP = os.environ.get("TAGP", "q35-9b")  # model tag prefix; E2 Ministral: TAGP=min3-8b
+TAG = re.compile(r"kill_" + re.escape(TAGP) + r"_(.+)_ad_(native|prompted_g|prompted)_(none|boundary)$")
 
 
 def load_cfg(d):
@@ -38,7 +40,7 @@ def load_cfg(d):
 
 
 cfg = {}
-for d in sorted(runs.glob("kill_q35-9b_*_ad_*")):
+for d in sorted(runs.glob(f"kill_{TAGP}_*_ad_*")):
     m = TAG.match(d.name)
     if not m:
         continue

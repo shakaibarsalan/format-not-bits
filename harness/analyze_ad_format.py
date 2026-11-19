@@ -8,6 +8,7 @@ Also counts '<' in free-text prose outside well-formed calls (text the prompted_
 Usage: analyze_ad_format.py <runs_dir> <out.md> LABEL [LABEL ...]   (e.g. Q8_0 Q8_0v1 Q4_K_M Q3_K_Mv1)
 """
 import json
+import os
 import random
 import re
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 runs, out, labels = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 B = 5000
 rng = random.Random(0)
+TAGP = os.environ.get("TAGP", "q35-9b")  # model tag prefix; E2 Ministral: TAGP=min3-8b
 CALL = re.compile(r"<function=[A-Za-z_0-9]+>.*?</function>", re.S)
 
 
@@ -65,7 +67,7 @@ p("| quant | episodes | free-text episodes with format failure % | free prose wi
 p("|---|---|---|---|---|")
 rows = []
 for q in labels:
-    fr, gr = load(f"kill_q35-9b_{q}_ad_prompted_none"), load(f"kill_q35-9b_{q}_ad_prompted_g_none")
+    fr, gr = load(f"kill_{TAGP}_{q}_ad_prompted_none"), load(f"kill_{TAGP}_{q}_ad_prompted_g_none")
     keys = sorted(set(fr) & set(gr))
     rows.append((q, fr, gr, keys))
     p(f"| {q} | {len(keys)} | {pct(fr, keys, 'fail'):.1f} | {pct(fr, keys, 'lt'):.1f} | "

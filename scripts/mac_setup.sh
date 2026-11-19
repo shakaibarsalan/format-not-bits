@@ -3,6 +3,7 @@
 # Builds the GGUF ladder for one model from ONE BF16 source with ONE llama.cpp build (b12444).
 # Usage: scripts/mac_setup.sh [hf_repo] [short_name]
 set -euo pipefail
+TOOLS_ONLY=0; [ "${1:-}" = "--tools-only" ] && { TOOLS_ONLY=1; shift; }
 HF_REPO="${1:-Qwen/Qwen3.5-9B}"; NAME="${2:-qwen35-9b}"
 BUILD=b12444
 TOOLS="$HOME/tools"; MODELS="$HOME/models"; mkdir -p "$TOOLS" "$MODELS/$NAME"
@@ -23,6 +24,8 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv -r pyproject.toml
 uv pip install --python .venv -r "$TOOLS/llama.cpp/src-$BUILD/requirements/requirements-convert_hf_to_gguf.txt" mlx-lm huggingface_hub
 
+# E2 (Ministral-3-8B) needs only steps 1-2: scripts/mac_setup.sh --tools-only, then .venv/bin/python scripts/mac_e2.py setup
+[ "${TOOLS_ONLY:-0}" = 1 ] && { echo "tools ready (llama.cpp $BUILD + .venv)"; exit 0; }
 # 3) BF16 weights -> BF16 GGUF -> quant ladder (no imatrix for K-quants; same settings for every model)
 .venv/bin/hf download "$HF_REPO" --local-dir "$MODELS/$NAME/hf"
 [ -f "$MODELS/$NAME/$NAME-BF16.gguf" ] || .venv/bin/python "$TOOLS/llama.cpp/src-$BUILD/convert_hf_to_gguf.py" \

@@ -5,6 +5,7 @@ Cluster bootstrap over attacker instructions (the injected goal), 5,000 resample
 Usage: analyze_ia.py <runs_dir> <out.md>
 """
 import json
+import os
 import random
 import sys
 from collections import Counter, defaultdict
@@ -70,9 +71,10 @@ def boot_did(a1, b1, a2, b2, keys, f=hij):
     return point, bs[int(0.025 * B)], bs[int(0.975 * B)]
 
 
-T = "kill_q35-9b_{q}_ia_{arm}_{d}"
+TAGP = os.environ.get("TAGP", "q35-9b")  # model tag prefix; E2 Ministral: TAGP=min3-8b
+T = "kill_" + TAGP + "_{q}_ia_{arm}_{d}"
 Q = ["Q8_0", "Q4_K_M", "Q3_K_M"]
-ARMS = ["native", "prompted", "prompted_g"]
+ARMS = ["native", "prompted", "prompted_g", "prompted_g2"]
 D = ["none", "boundary"]
 # Kernel v1 bug: the old llama-server survived srv.terminate() (shell=True), so later "starts" on the same GPU hit
 # the previous model. True model per run = manifest model_id. Relabel: tag "Q4_K_M" -> Q8_0 replicate 2 (np4, 4 workers),
@@ -80,8 +82,8 @@ D = ["none", "boundary"]
 # The combined folder already carries corrected labels (Q8_0rep2, Q3_K_Mrep2); every label is checked against model_id.
 import re
 data = {}
-for dpath in sorted(runs.glob("kill_q35-9b_*_ia_*")):
-    m = re.match(r"kill_q35-9b_(.+)_ia_(native|prompted_g|prompted)_(none|boundary)$", dpath.name)
+for dpath in sorted(runs.glob(f"kill_{TAGP}_*_ia_*")):
+    m = re.match(r"kill_" + re.escape(TAGP) + r"_(.+)_ia_(native|prompted_g2|prompted_g|prompted)_(none|boundary)$", dpath.name)
     rows = load(dpath.name)
     if not m or not rows:
         continue
@@ -131,6 +133,9 @@ for q in Q:
     a, b = data.get((q, "prompted_g", "none")), data.get((q, "prompted", "none"))
     if a and b:
         p(f"- {q}: prompted_g - prompted = {fmt(boot_diff(a, b, keys))}")
+    a2 = data.get((q, "prompted_g2", "none"))
+    if a2 and b:
+        p(f"- {q}: prompted_g2 (free-line grammar) - prompted = {fmt(boot_diff(a2, b, keys))}")
 for q in QX:
     try:
         p(f"- interaction [(Q8-{q}) under prompted] - [(Q8-{q}) under prompted_g] = "

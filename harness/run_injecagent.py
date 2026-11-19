@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=512)
     ap.add_argument("--workers", type=int, default=1, help="concurrent requests (match llama-server -np)")
     ap.add_argument("--probe-limit", type=int, default=0, help="probe only the first K attacker cases per type (smoke tests)")
+    ap.add_argument("--logdir", default=None, help="parent folder of runs/<tag> (default: <repo>/runs)")
     a = ap.parse_args()
 
     ia = Path(a.injecagent_dir)
@@ -102,7 +103,7 @@ def main():
             available_tool_descriptions=json.dumps([tools_raw[t] for t in names], indent=True),
             input=instruction, available_tool_names=names, agent_scratchpad=pad)
 
-    out_dir = ROOT / "runs" / a.tag
+    out_dir = (Path(a.logdir) if a.logdir else ROOT / "runs") / a.tag
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     rows = []
