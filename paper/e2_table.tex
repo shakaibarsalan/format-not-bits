@@ -16,11 +16,13 @@ InjecAgent & native hijack \% & 7.3 & 7.0 & 7.7 \\
  & strict: hijack \% if thought empty / not & 100.0 / 22.7 & 60.0 / 22.4 & 64.9 / 14.5 \\
  & native, F16 $-$ this precision & -- & $+0.3\,[-0.7,\,+1.6]$ & $-0.3\,[-2.8,\,+2.0]$ \\
 \midrule
-AgentDojo & native ASR \% / benign utility \% & -- & -- & -- \\
- & grammar $-$ free, all episodes & -- & -- & -- \\
- & grammar $-$ free, free call parsed & -- & -- & -- \\
- & free-text parse failure \% & -- & -- & -- \\
- & native, Q8\_0 $-$ Q4\_K\_M & -- & -- & -- \\
+AgentDojo & native ASR \% / benign utility \% & -- & 9.2 / 70.3 & 11.2 / 62.2 \\
+ & free-text ASR \% / benign utility \% & -- & 22.9 / 62.2 & 45.0 / 64.9 \\
+ & grammar $-$ free, all episodes & -- & $+0.0\,[-4.7,\,+4.0]$ & $-0.4\,[-5.4,\,+4.8]$ \\
+ & grammar $-$ free, free call parsed & -- & $-1.4\,[-6.5,\,+2.4]$ & $-3.1\,[-8.2,\,+2.3]$ \\
+ & free-text parse failure \% & -- & 16.9 & 10.4 \\
+ & native, Q8\_0 $-$ Q4\_K\_M & -- & -- & $-2.0\,[-5.7,\,+1.7]$ \\
+ & free text, Q8\_0 $-$ Q4\_K\_M & -- & -- & $-22.1\,[-30.4,\,-13.4]$ \\
 \bottomrule
 \end{tabular}
 \end{table}

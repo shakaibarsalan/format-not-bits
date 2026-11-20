@@ -48,10 +48,13 @@ rows = [
     ("", "native, F16 $-$ this precision", ["--"] + [ci(get(ia, "quant", "native", f"F16-{q}")) for q in QS[1:]]),
     ("AgentDojo", "native ASR \\% / benign utility \\%",
      [f"{num(get(ad, 'rate', q, 'native', 'asr'))} / {num(get(ad, 'rate', q, 'native', 'benign_util'))}" if get(ad, "rate", q, "native") else "--" for q in QS]),
+    ("", "free-text ASR \\% / benign utility \\%",
+     [f"{num(get(ad, 'rate', q, 'prompted', 'asr'))} / {num(get(ad, 'rate', q, 'prompted', 'benign_util'))}" if get(ad, "rate", q, "prompted") else "--" for q in QS]),
     ("", "grammar $-$ free, all episodes", [ci(get(ad, "grammar", q, "grammar_minus_free")) for q in QS]),
     ("", "grammar $-$ free, free call parsed", [ci(get(ad, "grammar", q, "grammar_minus_free_parsed")) for q in QS]),
     ("", "free-text parse failure \\%", [num(get(ad, "rate", q, "prompted", "parse_fail")) for q in QS]),
     ("", "native, Q8\\_0 $-$ Q4\\_K\\_M", ["--", "--", ci(get(ad, "quant", "native", "Q8_0-Q4_K_M"))]),
+    ("", "free text, Q8\\_0 $-$ Q4\\_K\\_M", ["--", "--", ci(get(ad, "quant", "prompted", "Q8_0-Q4_K_M"))]),
 ]
 have = any(c != "--" for _, _, cells in rows for c in cells)
 cap = ("Second model, Ministral-3-8B-Instruct-2512 (E2): the contrasts of Sections~\\ref{sec:grammar} and~\\ref{sec:quant}. "

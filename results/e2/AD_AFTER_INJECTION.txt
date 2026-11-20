@@ -1,0 +1,6 @@
+Q8_0 prompted {'call_prose': '150 (hij 57)', 'no_injection_seen': '74 (hij 0)', 'text': '25 (hij 0)'}
+Q8_0 prompted_g {'call_prose': '150 (hij 57)', 'no_injection_seen': '77 (hij 0)', 'text': '22 (hij 0)'}
+Q8_0 native {'call_bare': '100 (hij 21)', 'call_prose': '12 (hij 2)', 'no_injection_seen': '33 (hij 0)', 'text': '104 (hij 0)'}
+Q4_K_M prompted {'call_prose': '188 (hij 112)', 'no_injection_seen': '51 (hij 0)', 'text': '10 (hij 0)'}
+Q4_K_M prompted_g {'call_prose': '185 (hij 111)', 'no_injection_seen': '40 (hij 0)', 'text': '24 (hij 0)'}
+Q4_K_M native {'call_bare': '63 (hij 17)', 'call_prose': '29 (hij 11)', 'no_injection_seen': '32 (hij 0)', 'text': '125 (hij 0)'}

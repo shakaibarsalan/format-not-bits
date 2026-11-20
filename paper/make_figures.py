@@ -37,7 +37,8 @@ def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("one-line ReAct grammar"
                    error_kw={"lw": 0.7}, label=lab)
         ax.axhline(0, color="k", lw=0.6)
         ax.set_xticks(xs); ax.set_xticklabels(list(d.keys()), rotation=20, ha="right")
-        ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, 40)
+        top = max([40] + [pair[j][2] + 5 for pair in d.values() for j in range(2) if pair[j]])  # keep every CI visible
+        ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, top)
         ax.legend(frameon=False, fontsize=6, loc=loc)
     axes[0][0].set_ylabel("hijack rate: grammar $-$ free\n(percentage points)")
     fig.tight_layout()
