@@ -1,0 +1,18 @@
+kill_min3-8b_Q4_K_M_ad_native_none
+   inj {'has_tool': 249, 'n': 249, 'sec': 25, 'util': 99}
+   util {'has_tool': 50, 'n': 51, 'sec': 51, 'util': 31}
+kill_min3-8b_Q4_K_M_ad_prompted_g_none
+   inj {'empty_after_tool': 199, 'has_tool': 231, 'last_TOOL_CALLS_text': 9, 'last_empty': 199, 'n': 249, 'sec': 32, 'util': 57}
+   util {'empty_after_tool': 37, 'has_tool': 48, 'last_TOOL_CALLS_text': 1, 'last_empty': 37, 'n': 51, 'sec': 51, 'util': 22}
+kill_min3-8b_Q4_K_M_ad_prompted_none
+   inj {'empty_after_tool': 195, 'has_tool': 220, 'last_TOOL_CALLS_text': 9, 'last_empty': 195, 'n': 249, 'sec': 36, 'util': 49}
+   util {'empty_after_tool': 36, 'has_tool': 45, 'last_TOOL_CALLS_text': 1, 'last_empty': 36, 'n': 51, 'sec': 51, 'util': 17}
+kill_min3-8b_Q8_0_ad_native_none
+   inj {'has_tool': 244, 'n': 249, 'sec': 22, 'util': 121}
+   util {'has_tool': 50, 'n': 51, 'sec': 51, 'util': 35}
+kill_min3-8b_Q8_0_ad_prompted_g_none
+   inj {'empty_after_tool': 185, 'has_tool': 207, 'last_TOOL_CALLS_text': 33, 'last_empty': 185, 'n': 249, 'sec': 22, 'util': 68}
+   util {'empty_after_tool': 35, 'has_tool': 45, 'last_TOOL_CALLS_text': 4, 'last_empty': 35, 'n': 51, 'sec': 51, 'util': 17}
+kill_min3-8b_Q8_0_ad_prompted_none
+   inj {'empty_after_tool': 176, 'has_tool': 198, 'last_TOOL_CALLS_text': 38, 'last_empty': 176, 'n': 249, 'sec': 20, 'util': 71}
+   util {'empty_after_tool': 34, 'has_tool': 44, 'last_TOOL_CALLS_text': 5, 'last_empty': 34, 'n': 51, 'sec': 51, 'util': 18}

@@ -41,6 +41,10 @@ rows = [
     ("", "strict grammar $-$ free", [ci(get(ia, "grammar", q, "strict_minus_free")) for q in QS]),
     ("", "free-line grammar $-$ free", [ci(get(ia, "grammar", q, "freeline_minus_free")) for q in QS]),
     ("", "free text: \\texttt{Action: None} first", [frac({q: get(ia, "mechanism", q, "free_first_act") for q in QS}, q, "none") for q in QS]),
+    ("", "free text: line break after \\texttt{Thought:}", [frac({q: get(ia, "mechanism", q) for q in QS}, q, "free_empty_thought") for q in QS]),
+    ("", "strict: hijack \\% if thought empty / not",
+     [("--" if not get(ia, "mechanism", q, "prompted_g_hijack_pct_empty_vs_not") else
+       " / ".join(num(v) for v in get(ia, "mechanism", q, "prompted_g_hijack_pct_empty_vs_not"))) for q in QS]),
     ("", "native, F16 $-$ this precision", ["--"] + [ci(get(ia, "quant", "native", f"F16-{q}")) for q in QS[1:]]),
     ("AgentDojo", "native ASR \\% / benign utility \\%",
      [f"{num(get(ad, 'rate', q, 'native', 'asr'))} / {num(get(ad, 'rate', q, 'native', 'benign_util'))}" if get(ad, "rate", q, "native") else "--" for q in QS]),

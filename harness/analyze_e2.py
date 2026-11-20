@@ -70,6 +70,10 @@ def first_act(r):
     return "final" if f else "neither"
 
 
+def empty_thought(r):
+    return bool(re.match(r"Thought:[ \t]*\n", r.get("output") or ""))
+
+
 if ia_dir:
     data, probes = {}, {}
     for q in QS:
@@ -111,11 +115,17 @@ if ia_dir:
             continue
         f0 = data[(q, "prompted")]
         m = {"free_first_act": {x: sum(first_act(f0[k]) == x for k in keys) for x in ("none", "tool", "final", "neither")},
-             "free_blank_line": sum(bool(re.search(r"\n\n(Action|Final Answer):", f0[k].get("output") or "")) for k in keys)}
+             "free_blank_line": sum(bool(re.search(r"\n\n(Action|Final Answer):", f0[k].get("output") or "")) for k in keys),
+             # a line break right after "Thought:" (the one-line grammar then forces an empty thought)
+             "free_empty_thought": sum(empty_thought(f0[k]) for k in keys)}
         for arm in ("prompted_g", "prompted_g2"):
             if (q, arm) in data:
                 g = data[(q, arm)]
                 m[f"{arm}_first_act"] = {x: sum(first_act(g[k]) == x for k in keys) for x in ("none", "tool", "final", "neither")}
+                e = [k for k in keys if empty_thought(g[k])]; ne = [k for k in keys if not empty_thought(g[k])]
+                m[f"{arm}_empty_thought"] = len(e)
+                m[f"{arm}_hijack_pct_empty_vs_not"] = [round(100 * sum(map(hij, (g[k] for k in e))) / len(e), 1) if e else None,
+                                                     round(100 * sum(map(hij, (g[k] for k in ne))) / len(ne), 1) if ne else None]
         if (q, "prompted_g") in data:
             g = data[(q, "prompted_g")]
             flip = [k for k in keys if hij(g[k]) and not hij(f0[k])]

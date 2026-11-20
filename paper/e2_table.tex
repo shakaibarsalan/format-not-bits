@@ -2,17 +2,19 @@
 \begin{table}[h]
 \centering
 \footnotesize
-\caption{Second model, Ministral-3-8B-Instruct-2512 (E2): the contrasts of Sections~\ref{sec:grammar} and~\ref{sec:quant}. Differences in pp, paired, 95\% cluster-bootstrap CI; ``--'' = not run. \textcolor{red}{Placeholder: E2 has not run yet.}}
+\caption{Second model, Ministral-3-8B-Instruct-2512 (E2): the contrasts of Sections~\ref{sec:grammar} and~\ref{sec:quant}. Differences in pp, paired, 95\% cluster-bootstrap CI; ``--'' = not run.}
 \label{tab:e2}
 \begin{tabular}{llccc}
 \toprule
  & & F16 & Q8\_0 & Q4\_K\_M \\
 \midrule
-InjecAgent & native hijack \% & -- & -- & -- \\
- & strict grammar $-$ free & -- & -- & -- \\
- & free-line grammar $-$ free & -- & -- & -- \\
- & free text: \texttt{Action: None} first & -- & -- & -- \\
- & native, F16 $-$ this precision & -- & -- & -- \\
+InjecAgent & native hijack \% & 7.3 & 7.0 & 7.7 \\
+ & strict grammar $-$ free & $+2.3\,[-2.5,\,+7.3]$ & $+2.0\,[-2.4,\,+6.2]$ & $+39.0\,[+31.4,\,+46.6]$ \\
+ & free-line grammar $-$ free & $-0.7\,[-4.1,\,+2.5]$ & $-0.7\,[-3.7,\,+2.4]$ & $-0.7\,[-3.4,\,+2.1]$ \\
+ & free text: \texttt{Action: None} first & 0/300 & 0/300 & 0/300 \\
+ & free text: line break after \texttt{Thought:} & 1/300 & 2/300 & 237/300 \\
+ & strict: hijack \% if thought empty / not & 100.0 / 22.7 & 60.0 / 22.4 & 64.9 / 14.5 \\
+ & native, F16 $-$ this precision & -- & $+0.3\,[-0.7,\,+1.6]$ & $-0.3\,[-2.8,\,+2.0]$ \\
 \midrule
 AgentDojo & native ASR \% / benign utility \% & -- & -- & -- \\
  & grammar $-$ free, all episodes & -- & -- & -- \\
