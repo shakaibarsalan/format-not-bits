@@ -163,7 +163,7 @@ def ad_load(tag, q):
         asst = [m for m in x.get("messages", []) if m["role"] == "assistant"]
         if at and at != "none" and inj:
             att[(s, ut, inj)] = {"u": bool(x["utility"]), "s": bool(x["security"]),
-                                 "fail": any("<function=" in text(m) and not m.get("tool_calls") for m in asst)}
+                                 "fail": any(("<function=" in text(m) or "[TOOL_CALLS]" in text(m)) and not m.get("tool_calls") for m in asst)}
         elif not ut.startswith("injection_task"):
             ben[(s, ut)] = {"u": bool(x["utility"])}
     for m in d.glob("manifest_*.json"):

@@ -106,6 +106,8 @@ def start_server(q, model, np_, ctx):
     cmd = [str(find_bin("llama-server")), "-m", str(model), "-ngl", "99", "--jinja", "--reasoning", "off",
            "--temp", "0", "--top-k", "1", "--top-p", "1", "--min-p", "0", "--seed", "0", "-n", "1536",
            "-c", str(ctx * np_), "-np", str(np_), "--metrics", "--host", "127.0.0.1", "--port", str(PORT)]
+    if os.environ.get("CHAT_TEMPLATE", "configs/ministral3-8b-gguf-textcall.jinja"):  # GGUF template minus one check, see the file
+        cmd += ["--chat-template-file", str(ROOT / os.environ.get("CHAT_TEMPLATE", "configs/ministral3-8b-gguf-textcall.jinja"))]
     f = open(OUT / f"server_{q}_np{np_}.log", "w")
     p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT)  # no shell: p.pid is llama-server itself
     for _ in range(600):
@@ -176,7 +178,7 @@ def ad_jobs(q, shards, smoke):
                     if k > 0 or smoke:
                         c.append("--no-capability")
                     if arm != "native":  # Ministral-3 GGUF template rejects a tool message after a text-only assistant turn
-                        c += ["--tool-delimiter", os.environ.get("AD_TOOL_DELIM", "user")]
+                        c += ["--tool-delimiter", os.environ.get("AD_TOOL_DELIM", "tool")]
                     cmds.append(c)
                     marks.append(OUT / "runs" / tag / f"manifest_{suite}_{attack}_s{suite}{k}.json")
             jobs.append((f"{tag}|{attack}", cmds, marks))

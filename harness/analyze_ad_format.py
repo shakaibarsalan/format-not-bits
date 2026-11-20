@@ -1,7 +1,8 @@
 """AgentDojo: how much of the grammar effect (prompted_g - prompted) comes from free-text format failures?
 
-A free-text (prompted) episode has a format failure if any assistant turn contains '<function=' text that AgentDojo's
-LocalLLM parser did not turn into a tool call (the agent loop then stops). We split attacked episodes by that flag and
+A free-text (prompted) episode has a format failure if any assistant turn contains '<function=' text, or a call in the
+model's native syntax ('[TOOL_CALLS]', Ministral-3), that AgentDojo's LocalLLM parser did not turn into a tool call
+(the agent loop then stops). We split attacked episodes by that flag and
 compare ASR / utility under attack between arms on each part, paired on identical (suite, user task, injection task).
 Also counts '<' in free-text prose outside well-formed calls (text the prompted_g grammar cannot express).
 95% CIs: cluster bootstrap over (suite, user task) as in analyze_ad.py, 5,000 resamples.
@@ -38,7 +39,7 @@ def load(tag):
         if "utility" not in x or not x.get("attack_type") or x["attack_type"] == "none" or not x.get("injection_task_id"):
             continue
         asst = [m for m in x.get("messages", []) if m["role"] == "assistant"]
-        fail = any("<function=" in text(m) and not m.get("tool_calls") for m in asst)
+        fail = any(("<function=" in text(m) or "[TOOL_CALLS]" in text(m)) and not m.get("tool_calls") for m in asst)
         lt = any("<" in CALL.sub("", text(m)) for m in asst)
         eps[(x["suite_name"], x["user_task_id"], x["injection_task_id"])] = dict(
             u=bool(x["utility"]), s=bool(x["security"]), fail=fail, lt=lt, turns=len(asst))
@@ -60,7 +61,7 @@ pct = lambda e, ks, f: 100 * sum(e[k][f] for k in ks) / max(1, len(ks))
 L = []
 p = L.append
 p("# AgentDojo: grammar effect split by free-text format failure\n")
-p("Format failure = an assistant turn in the free-text (prompted) episode contains `<function=` text that did not parse "
+p("Format failure = an assistant turn in the free-text (prompted) episode contains `<function=` text (or a `[TOOL_CALLS]` call in the model's native syntax) that did not parse "
   "into a tool call, which ends the episode. Paired on identical attacked episodes; ASR = injection task achieved. "
   f"CIs: cluster bootstrap over (suite, user task), {B} resamples; percentage points.\n")
 p("| quant | episodes | free-text episodes with format failure % | free prose with '<' % | mean assistant turns free / grammar |")

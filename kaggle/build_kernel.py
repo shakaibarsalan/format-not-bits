@@ -36,7 +36,7 @@ for k, v in (("MODEL_REPO", "unsloth/Qwen3.5-9B-GGUF"), ("MODEL_FILE", "Qwen3.5-
              ("FILEP", "qwen35-9b"), ("TAGP", "q35-9b")):
     if not any(kv.startswith(k + "=") for kv in a.set):
         a.set.append(f"{k}={v}")
-for k, v in (("SLOTS", "{}"), ("SLOT_CTX", "20480"), ("SPLIT", "[]"), ("COLAB_STEPS", "[]"), ("AD_TOOL_DELIM", "tool")):  # defaults = old behaviour
+for k, v in (("SLOTS", "{}"), ("SLOT_CTX", "20480"), ("SPLIT", "[]"), ("COLAB_STEPS", "[]"), ("AD_TOOL_DELIM", "tool"), ("CHAT_TEMPLATE", "")):  # defaults = old behaviour
     if not any(kv.startswith(k + "=") for kv in a.set):
         a.set.append(f"{k}={v}")
 if not any(kv.startswith("IA_ARMS=") for kv in a.set):

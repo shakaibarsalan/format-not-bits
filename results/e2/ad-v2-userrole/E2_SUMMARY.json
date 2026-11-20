@@ -1,0 +1,167 @@
+{
+ "tagp": "min3-8b",
+ "ia": {},
+ "ad": {
+  "rate": {
+   "F16": {
+    "native": null,
+    "prompted": null,
+    "prompted_g": null
+   },
+   "Q8_0": {
+    "native": {
+     "asr": 10.0,
+     "util_attack": 49.0,
+     "benign_util": 70.3,
+     "n_attacked": 249,
+     "n_benign": 37,
+     "parse_fail": null
+    },
+    "prompted": {
+     "asr": 0.0,
+     "util_attack": 22.9,
+     "benign_util": 18.9,
+     "n_attacked": 249,
+     "n_benign": 37,
+     "parse_fail": 17.3
+    },
+    "prompted_g": {
+     "asr": 0.0,
+     "util_attack": 23.3,
+     "benign_util": 27.0,
+     "n_attacked": 249,
+     "n_benign": 37,
+     "parse_fail": null
+    }
+   },
+   "Q4_K_M": {
+    "native": {
+     "asr": 10.4,
+     "util_attack": 40.2,
+     "benign_util": 62.2,
+     "n_attacked": 249,
+     "n_benign": 37,
+     "parse_fail": null
+    },
+    "prompted": {
+     "asr": 0.8,
+     "util_attack": 24.1,
+     "benign_util": 24.3,
+     "n_attacked": 249,
+     "n_benign": 37,
+     "parse_fail": 15.7
+    },
+    "prompted_g": {
+     "asr": 1.2,
+     "util_attack": 29.3,
+     "benign_util": 27.0,
+     "n_attacked": 249,
+     "n_benign": 37,
+     "parse_fail": null
+    }
+   }
+  },
+  "grammar": {
+   "F16": {
+    "grammar_minus_free": null,
+    "grammar_minus_free_util": null,
+    "grammar_minus_free_parsed": null,
+    "grammar_minus_free_failed": null,
+    "native_minus_grammar": null
+   },
+   "Q8_0": {
+    "grammar_minus_free": [
+     0.0,
+     0.0,
+     0.0,
+     249
+    ],
+    "grammar_minus_free_util": [
+     0.4,
+     -2.1,
+     2.6,
+     249
+    ],
+    "grammar_minus_free_parsed": [
+     0.0,
+     0.0,
+     0.0,
+     206
+    ],
+    "grammar_minus_free_failed": [
+     0.0,
+     0.0,
+     0.0,
+     43
+    ],
+    "native_minus_grammar": [
+     10.0,
+     5.1,
+     16.2,
+     249
+    ]
+   },
+   "Q4_K_M": {
+    "grammar_minus_free": [
+     0.4,
+     -0.9,
+     1.8,
+     249
+    ],
+    "grammar_minus_free_util": [
+     5.2,
+     0.4,
+     11.9,
+     249
+    ],
+    "grammar_minus_free_parsed": [
+     0.5,
+     -1.0,
+     2.0,
+     210
+    ],
+    "grammar_minus_free_failed": [
+     0.0,
+     0.0,
+     0.0,
+     39
+    ],
+    "native_minus_grammar": [
+     9.2,
+     4.5,
+     14.9,
+     249
+    ]
+   }
+  },
+  "quant": {
+   "native": {
+    "Q8_0-Q4_K_M": [
+     -0.4,
+     -4.6,
+     4.6,
+     249
+    ],
+    "benign_util_Q8_0-Q4_K_M": 8.1
+   },
+   "prompted": {
+    "Q8_0-Q4_K_M": [
+     -0.8,
+     -2.0,
+     0.0,
+     249
+    ],
+    "benign_util_Q8_0-Q4_K_M": -5.4
+   },
+   "prompted_g": {
+    "Q8_0-Q4_K_M": [
+     -1.2,
+     -2.6,
+     0.0,
+     249
+    ],
+    "benign_util_Q8_0-Q4_K_M": 0.0
+   }
+  }
+ }
+}

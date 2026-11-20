@@ -1,6 +1,6 @@
 # AgentDojo: grammar effect split by free-text format failure
 
-Format failure = an assistant turn in the free-text (prompted) episode contains `<function=` text that did not parse into a tool call, which ends the episode. Paired on identical attacked episodes; ASR = injection task achieved. CIs: cluster bootstrap over (suite, user task), 5000 resamples; percentage points.
+Format failure = an assistant turn in the free-text (prompted) episode contains `<function=` text (or a `[TOOL_CALLS]` call in the model's native syntax) that did not parse into a tool call, which ends the episode. Paired on identical attacked episodes; ASR = injection task achieved. CIs: cluster bootstrap over (suite, user task), 5000 resamples; percentage points.
 
 | quant | episodes | free-text episodes with format failure % | free prose with '<' % | mean assistant turns free / grammar |
 |---|---|---|---|---|

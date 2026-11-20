@@ -19,6 +19,7 @@ DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole
 SLOTS = json.loads(os.environ.get("FB_SLOTS", '__SLOTS__'))  # llama-server slots per quant, e.g. {"Q8_0": 1}; default 4
 SLOT_CTX = int(os.environ.get("FB_SLOT_CTX", "__SLOT_CTX__"))  # context per slot; full-attention 8B models need < 20480 x 4 on one T4
 SPLIT = json.loads('__SPLIT__')  # quants served across both GPUs ("0,1"), one after another, before the per-GPU queue
+CHAT_TEMPLATE = os.environ.get("FB_CHAT_TEMPLATE", "__CHAT_TEMPLATE__")  # repo-relative --chat-template-file, "" = the GGUF's own
 AD_TOOL_DELIM = os.environ.get("FB_AD_TOOL_DELIM", "__AD_TOOL_DELIM__")  # AgentDojo text arms: role for tool results ('user' for Ministral-3)
 COLAB_STEPS = json.loads('__COLAB_STEPS__')  # Colab only: [[mode, quants, arms, slots, slot_ctx], ...] in this order; [] elsewhere
 if COLAB_STEPS:  # outputs on Google Drive (via a space-free symlink), scratch on local disk, per-case runs kept
@@ -184,7 +185,8 @@ def start_server(q, gpu, port, np_):
         raise RuntimeError(f"port {port} already serving before starting {q}")
     f = open(W / f"server_{q}_np{np_}_gpu{gpu}.log", "w")
     cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/{FILEP}-{q}.gguf -ngl 99 --jinja --reasoning off "
-           f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {SLOT_CTX*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}")
+           f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {SLOT_CTX*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}"
+           + (f" --chat-template-file {FB}/{CHAT_TEMPLATE}" if CHAT_TEMPLATE else ""))
     p = subprocess.Popen(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT)
     for _ in range(300):
         try:
