@@ -1,0 +1,53 @@
+"""Re-run every analysis behind the paper's numbers and compare with the committed outputs.
+
+Line endings are ignored (some outputs were written on Windows). Bootstrap seeds are fixed, so every file should be SAME.
+Usage (from the repo root):  python3 scripts/check_repro.py
+Needs the extracted run folders (results/kaggle/*/runs); if one is missing, extract it from that folder's runs.tar.gz.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PY = sys.executable
+CHECKS = [  # (command args after the script, output written, committed file)
+    (["harness/analyze_e1.py", "results/kaggle/ia-combined/runs", "results/kaggle/ia-e1/runs", "{o}/e1.md"], "e1.md",
+     "results/kaggle/ia-e1/ANALYSIS.md", {}),
+    (["harness/analyze_ia.py", "results/kaggle/ia-combined/runs", "{o}/ia.md"], "ia.md",
+     "results/kaggle/ia-combined/ANALYSIS.md", {}),
+    (["harness/analyze_ad.py", "results/kaggle/ad-combined/runs", "{o}/ad.md", "Q8_0:Q4_K_M,Q8_0:Q8_0v1,Q8_0v1:Q3_K_Mv1"],
+     "ad.md", "results/kaggle/ad-combined/ANALYSIS.md", {}),
+    (["harness/analyze_ad_format.py", "results/kaggle/ad-combined/runs", "{o}/fmt.md", "Q8_0", "Q8_0v1", "Q4_K_M", "Q3_K_Mv1"],
+     "fmt.md", "results/kaggle/ad-combined/FORMAT.md", {}),
+    (["harness/analyze_e2.py", "results/kaggle/fb-e2-ia/runs", "results/kaggle/fb-e2-ad/runs", "{o}/e2"], "e2/E2_SUMMARY.json",
+     "results/e2/E2_SUMMARY.json", {"TAGP": "min3-8b"}),
+    (None, "e2/E2.md", "results/e2/E2.md", {}),  # written by the previous command
+]
+
+
+def same(a, b):
+    return Path(a).read_bytes().replace(b"\r\n", b"\n") == Path(b).read_bytes().replace(b"\r\n", b"\n")
+
+
+def main():
+    bad = 0
+    with tempfile.TemporaryDirectory() as o:
+        for args, out, ref, env in CHECKS:
+            if args:
+                cmd = [PY] + [a.format(o=o) for a in args]
+                r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, **env))
+                if r.returncode != 0:
+                    print(f"FAILED to run {' '.join(args[:1])}: {r.stderr.strip()[-300:]}")
+                    bad += 1
+                    continue
+            ok = Path(o, out).exists() and same(Path(o, out), ROOT / ref)
+            bad += not ok
+            print(("SAME       " if ok else "DIFFERENT  ") + ref)
+    print("all analyses reproduce" if not bad else f"{bad} problem(s)")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
