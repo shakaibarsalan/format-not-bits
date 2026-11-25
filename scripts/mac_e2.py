@@ -26,9 +26,12 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL_REPO, MODEL_FILE = "mistralai/Ministral-3-8B-Instruct-2512-GGUF", "Ministral-3-8B-Instruct-2512-BF16.gguf"
-FILEP = TAGP = "min3-8b"
-IA_ARMS = ["native", "prompted", "prompted_g", "prompted_g2"]
+MODEL_REPO = os.environ.get("MODEL_REPO", "mistralai/Ministral-3-8B-Instruct-2512-GGUF")
+MODEL_FILE = os.environ.get("MODEL_FILE", "Ministral-3-8B-Instruct-2512-BF16.gguf")
+FILEP = os.environ.get("FILEP", "min3-8b")
+TAGP = os.environ.get("TAGP", FILEP)  # e.g. Qwen same-session run: MODEL_REPO=unsloth/Qwen3.5-9B-GGUF
+#   MODEL_FILE=Qwen3.5-9B-BF16.gguf FILEP=qwen35-9b TAGP=q35-9b-mac IA_ARMS='["prompted","prompted_g","prompted_g2"]' CHAT_TEMPLATE=
+IA_ARMS = json.loads(os.environ.get("IA_ARMS", '["native", "prompted", "prompted_g", "prompted_g2"]'))
 AD_ARMS = ["native", "prompted_g", "prompted"]
 DEFAULT_STAGES = ["ia:Q8_0", "ia:Q4_K_M", "ad:Q8_0", "ad:Q4_K_M", "ia:F16"]
 HOME = Path.home()
