@@ -27,6 +27,9 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["harness/analyze_e2.py", "results/kaggle/fb-e3-ia/runs", "results/kaggle/fb-e3-ad/runs", "{o}/e3"], "e3/E2_SUMMARY.json",
      "results/e3/E2_SUMMARY.json", {"TAGP": "l31-8b"}),
     (None, "e3/E2.md", "results/e3/E2.md", {}),
+    (["harness/analyze_e2.py", "results/kaggle/fb-e2b-ia1/runs", "-", "{o}/e2b"], "e2b/E2_SUMMARY.json",
+     "results/e2b/E2_SUMMARY.json", {"TAGP": "min3-8b", "QS": '["Q5_K_M", "Q3_K_M"]'}),
+    (None, "e2b/E2.md", "results/e2b/E2.md", {}),
 ]
 
 

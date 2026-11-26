@@ -19,7 +19,7 @@ from pathlib import Path
 
 TAGP = os.environ.get("TAGP", "min3-8b")
 B = 5000
-QS = ["F16", "Q8_0", "Q4_K_M"]
+QS = json.loads(os.environ.get("QS", "[\"F16\", \"Q8_0\", \"Q4_K_M\"]"))  # E2b ladder: QS='["Q5_K_M", "Q3_K_M"]'
 IA_ARMS = ["native", "prompted", "prompted_g", "prompted_g2"]
 AD_ARMS = ["native", "prompted", "prompted_g"]
 ia_dir = None if sys.argv[1] == "-" else Path(sys.argv[1])
