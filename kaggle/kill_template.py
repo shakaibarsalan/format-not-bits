@@ -13,6 +13,7 @@ DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
 FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
 NP1_NOISE = "__NP1__" == "1"
 IA_ARMS = json.loads(os.environ.get("FB_IA_ARMS", '__IA_ARMS__'))  # InjecAgent arms to run
+IA_ARMS_Q = json.loads('__IA_ARMS_Q__')  # per-precision override of IA_ARMS, e.g. {"Q5_K_M": ["prompted", "native"]}; {} = none
 MODEL_REPO, MODEL_FILE = "__MODEL_REPO__", "__MODEL_FILE__"  # one BF16 GGUF source
 FILEP, TAGP = "__FILEP__", "__TAGP__"  # file-name prefix and run-tag prefix
 DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole kernel
@@ -262,15 +263,16 @@ def run_cfg(name, port, cmds, results, qdl=None):
 
 
 def ia_jobs(q, port, workers, qdl=None):
+    arms = IA_ARMS_Q.get(q, IA_ARMS)
     dl = f" --deadline {qdl - 300:.0f}" if qdl else ""  # in-flight cases get 5 min to finish
     if IA_TOGETHER:
         base = (f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150"
-                f" --workers {max(1, workers // len(IA_ARMS))}{dl}")
+                f" --workers {max(1, workers // len(arms))}{dl}")
         return [(f"{q}_ia_together_{mode}", [f"{base} --arm {arm} --defense none --mode {mode} --tag kill_{TAGP}_{q}_ia_{arm}_none"
-                                             for arm in IA_ARMS]) for mode in ("attack", "probe")]
+                                             for arm in arms]) for mode in ("attack", "probe")]
     base = f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150 --workers {workers}{dl}"
     jobs = []
-    for arm in IA_ARMS:
+    for arm in arms:
         for dfn in DEFENSES:
             jobs.append((f"{q}_ia_{arm}_{dfn}", [f"{base} --arm {arm} --defense {dfn} --tag kill_{TAGP}_{q}_ia_{arm}_{dfn}"]))
         jobs.append((f"{q}_ia_{arm}_probe", [f"{base} --arm {arm} --mode probe --tag kill_{TAGP}_{q}_ia_{arm}_none"]))
