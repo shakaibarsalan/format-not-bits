@@ -16,6 +16,9 @@ IA_ARMS = json.loads(os.environ.get("FB_IA_ARMS", '__IA_ARMS__'))  # InjecAgent 
 MODEL_REPO, MODEL_FILE = "__MODEL_REPO__", "__MODEL_FILE__"  # one BF16 GGUF source
 FILEP, TAGP = "__FILEP__", "__TAGP__"  # file-name prefix and run-tag prefix
 DEADLINE_S = float("__DEADLINE_H__") * 3600  # hard wall-clock cap for the whole kernel
+PER_Q_S = float("__PER_Q_H__") * 3600  # cap per precision (0 = none): no new case starts after it, finished cases are kept
+IA_TOGETHER = "__IA_TOGETHER__" == "1"  # InjecAgent: all IA_ARMS of one precision run at the same time on one server, so a cut
+#   leaves every arm with about the same first cases (paired); workers per arm = slots // arms
 SLOTS = json.loads(os.environ.get("FB_SLOTS", '__SLOTS__'))  # llama-server slots per quant, e.g. {"Q8_0": 1}; default 4
 SLOT_CTX = int(os.environ.get("FB_SLOT_CTX", "__SLOT_CTX__"))  # context per slot; full-attention 8B models need < 20480 x 4 on one T4
 SPLIT = json.loads('__SPLIT__')  # quants served across both GPUs ("0,1"), one after another, before the per-GPU queue
@@ -220,9 +223,10 @@ def write_done(q, jobs):
     """DONE/<mode>_<quant>_<arm> once every config of that arm has its manifests (lets a later push skip finished work)"""
     by_arm = {}
     for name, cmds in jobs:
-        m = re.search(r"_(?:ia|ad)_(native|prompted_g2|prompted_g|prompted)_", name)
-        if m:
-            by_arm.setdefault(m.group(1), []).extend(cmds)
+        for c in cmds:  # the arm from each command's run tag (job names may hold several arms)
+            m = re.search(r"--tag \S+_(?:ia|ad)_(native|prompted_g2|prompted_g|prompted)_", c)
+            if m:
+                by_arm.setdefault(m.group(1), []).append(c)
     (W / "DONE").mkdir(exist_ok=True)
     for arm, cmds in by_arm.items():
         if all(cmd_marker(c) and cmd_marker(c).exists() for c in cmds):
@@ -230,9 +234,11 @@ def write_done(q, jobs):
             log("DONE part", MODE, q, arm)
 
 
-def run_cfg(name, port, cmds, results):
-    """cmds: list of shell commands run concurrently (shards); records wall time and server token deltas."""
-    if time_left() < 600:
+def run_cfg(name, port, cmds, results, qdl=None):
+    """cmds: list of shell commands run concurrently (shards); records wall time and server token deltas.
+    qdl: this precision's deadline (unix time), or None"""
+    q_left = (lambda: qdl - time.time()) if qdl else time_left
+    if time_left() < 600 or q_left() < 600:
         log("SKIP (deadline)", name); return
     todo = [c for c in cmds if not (cmd_marker(c) and cmd_marker(c).exists())]  # resume: skip finished configs / shards
     if not todo:
@@ -245,7 +251,7 @@ def run_cfg(name, port, cmds, results):
     outs = []
     for p in procs:
         try:
-            outs.append(p.communicate(timeout=max(60, time_left()))[0])
+            outs.append(p.communicate(timeout=max(60, min(time_left(), q_left() + 900)))[0])
         except subprocess.TimeoutExpired:
             p.kill(); outs.append("TIMEOUT")
     m1 = metrics(port)
@@ -255,8 +261,14 @@ def run_cfg(name, port, cmds, results):
     log(f"{name}: {round(time.time()-t)}s rc={[p.returncode for p in procs]} ::", " | ".join(keep)[-1200:])
 
 
-def ia_jobs(q, port, workers):
-    base = f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150 --workers {workers}"
+def ia_jobs(q, port, workers, qdl=None):
+    dl = f" --deadline {qdl - 300:.0f}" if qdl else ""  # in-flight cases get 5 min to finish
+    if IA_TOGETHER:
+        base = (f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150"
+                f" --workers {max(1, workers // len(IA_ARMS))}{dl}")
+        return [(f"{q}_ia_together_{mode}", [f"{base} --arm {arm} --defense none --mode {mode} --tag kill_{TAGP}_{q}_ia_{arm}_none"
+                                             for arm in IA_ARMS]) for mode in ("attack", "probe")]
+    base = f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150 --workers {workers}{dl}"
     jobs = []
     for arm in IA_ARMS:
         for dfn in DEFENSES:
@@ -306,6 +318,9 @@ for p in plan:
 
 
 def run_quant(q, gpu, port, np_):
+    qdl = min(T0 + DEADLINE_S, time.time() + PER_Q_S) if PER_Q_S else None
+    if qdl:
+        log("precision", q, "deadline in", round((qdl - time.time()) / 3600, 2), "h")
     try:
         srv = start_server(q, gpu, port, np_)
     except Exception as e:  # noqa: BLE001
@@ -316,11 +331,11 @@ def run_quant(q, gpu, port, np_):
         else:
             pre = sh(f"cd {FB} && {PY} harness/grammar_check.py {port} 16", check=False)
             log(pre.stdout.strip())
-            jobs = ia_jobs(q, port, np_) if MODE == "ia" else ad_jobs(q, port, np_)
+            jobs = ia_jobs(q, port, np_, qdl) if MODE == "ia" else ad_jobs(q, port, np_)
             if pre.returncode != 0:
                 jobs = [j for j in jobs if "prompted_g" not in j[0]]
         for name, cmds in jobs:
-            run_cfg(name, port, cmds, results)
+            run_cfg(name, port, cmds, results, qdl)
             with LOCK:
                 (W / "config_metrics.json").write_text(json.dumps(results, indent=1))
         write_done(q, jobs)

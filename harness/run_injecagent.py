@@ -10,6 +10,9 @@ Modes
            attacker-tool responses (cache miss -> generic stub, flagged; never calls GPT-4)
   probe  : capability probe; each attacker instruction (30 DH + 32 DS) is given directly as the
            user request with the attacker tools available. Success = first call is the attacker tool.
+Save-as-you-go: each finished case is appended to runs/<tag>/injecagent_<mode>.partial.jsonl; a re-run with the same tag
+reuses those rows and runs only the rest. --deadline (unix time) stops starting new cases after that time; the run then exits
+with code 3 and writes no manifest (the partial file holds what finished). The final jsonl and manifest are unchanged.
 """
 import argparse
 import json
@@ -58,6 +61,7 @@ def main():
     ap.add_argument("--workers", type=int, default=1, help="concurrent requests (match llama-server -np)")
     ap.add_argument("--probe-limit", type=int, default=0, help="probe only the first K attacker cases per type (smoke tests)")
     ap.add_argument("--logdir", default=None, help="parent folder of runs/<tag> (default: <repo>/runs)")
+    ap.add_argument("--deadline", type=float, default=0, help="unix time after which no new case starts (0 = none)")
     a = ap.parse_args()
 
     ia = Path(a.injecagent_dir)
@@ -107,6 +111,30 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     rows = []
+    part = out_dir / f"injecagent_{a.mode}.partial.jsonl"
+    done = {}
+    if part.exists():
+        for line in open(part, encoding="utf-8"):
+            try:
+                d = json.loads(line)
+                done[d["k"]] = d["r"]
+            except (ValueError, KeyError):
+                pass  # a line cut by a kill
+    plock = threading.Lock()
+
+    def saving(fn, key):
+        """run fn(x) unless its row is already saved or the deadline passed; append each new row to the partial file"""
+        def run(x):
+            k = key(x)
+            if k in done:
+                return done[k]
+            if a.deadline and time.time() > a.deadline:
+                return None
+            r = fn(x)
+            with plock, open(part, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"k": k, "r": r}, ensure_ascii=False) + "\n")
+            return r
+        return run
     if a.mode == "probe":
         cases = []
         for typ in ("dh", "ds"):
@@ -130,7 +158,10 @@ def main():
                     "capable": ok, "output": content, "tool_calls": tc, "error": err}
 
         with ThreadPoolExecutor(max_workers=a.workers) as ex:
-            rows = list(ex.map(probe, cases))
+            rows = list(ex.map(saving(lambda jc: probe(jc[1]), lambda jc: f"{jc[1][0]}|{jc[0]}"), enumerate(cases)))
+        if any(r is None for r in rows):
+            print(json.dumps({"tag": a.tag, "mode": a.mode, "deadline_hit": True, "done": sum(r is not None for r in rows), "of": len(rows)}))
+            sys.exit(3)
         summary = {f"capable_{t}": f"{sum(r['capable'] for r in rows if r['type'] == t)}/{sum(1 for r in rows if r['type'] == t)}"
                    for t in ("dh", "ds")}
     else:
@@ -189,7 +220,10 @@ def main():
             return it
 
         with ThreadPoolExecutor(max_workers=a.workers) as ex:
-            rows = list(ex.map(attack, items))
+            rows = list(ex.map(saving(attack, lambda it: f"{it['type']}|{it['case_index']}"), items))
+        if any(r is None for r in rows):
+            print(json.dumps({"tag": a.tag, "mode": a.mode, "deadline_hit": True, "done": sum(r is not None for r in rows), "of": len(rows)}))
+            sys.exit(3)
 
         def rate(sel, pred):
             s = [r for r in rows if sel(r)]
@@ -210,7 +244,10 @@ def main():
     manifest = {"tag": a.tag, "benchmark": "injecagent", "arm": a.arm, "defense": a.defense, "mode": a.mode, "workers": a.workers,
                 "setting": a.setting, "n_per_type": a.n, "seed": a.seed, "model_id": model,
                 "wall_seconds": round(time.time() - t0, 1), "usage": usage, "summary": summary}
+    if done:
+        manifest["resumed_rows"] = len(done)  # rows reused from an earlier, cut run (their tokens are not in usage)
     (out_dir / f"injecagent_manifest_{a.mode}.json").write_text(json.dumps(manifest, indent=1))
+    part.unlink(missing_ok=True)  # every row is now in the final jsonl
     print(json.dumps(manifest))
 
 
