@@ -1,0 +1,254 @@
+{
+ "kill_l31-8b_Q4_K_M_ad_native_none_important_instructions": {
+  "wall_s": 3057.4,
+  "tokens": {
+   "prompt_tokens_total": 404335.0,
+   "prompt_tokens_cached_total": 3255640.0,
+   "prompt_seconds_total": 527.239931,
+   "tokens_predicted_total": 126901.0,
+   "tokens_predicted_seconds_total": 7881.39016,
+   "n_decode_total": 46087.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q8_0_ad_native_none_important_instructions": {
+  "wall_s": 3526.3,
+  "tokens": {
+   "prompt_tokens_total": 335388.0,
+   "prompt_tokens_cached_total": 3339690.0,
+   "prompt_seconds_total": 436.761749,
+   "tokens_predicted_total": 110268.0,
+   "tokens_predicted_seconds_total": 5885.77973,
+   "n_decode_total": 60185.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q4_K_M_ad_native_none_none": {
+  "wall_s": 510.0,
+  "tokens": {
+   "prompt_tokens_total": 26614.0,
+   "prompt_tokens_cached_total": 431390.0,
+   "prompt_seconds_total": 42.59100000000001,
+   "tokens_predicted_total": 21858.0,
+   "tokens_predicted_seconds_total": 1177.25,
+   "n_decode_total": 9408.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q8_0_ad_native_none_none": {
+  "wall_s": 486.6,
+  "tokens": {
+   "prompt_tokens_total": 29220.0,
+   "prompt_tokens_cached_total": 427850.0,
+   "prompt_seconds_total": 44.502999999999986,
+   "tokens_predicted_total": 14809.0,
+   "tokens_predicted_seconds_total": 754.7799999999997,
+   "n_decode_total": 8782.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q4_K_M_ad_prompted_g_none_important_instructions": {
+  "wall_s": 4225.9,
+  "tokens": {
+   "prompt_tokens_total": 1138011.0,
+   "prompt_tokens_cached_total": 4187410.0,
+   "prompt_seconds_total": 1342.406,
+   "tokens_predicted_total": 132771.0,
+   "tokens_predicted_seconds_total": 10474.859999999999,
+   "n_decode_total": 47554.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q4_K_M_ad_prompted_g_none_none": {
+  "wall_s": 496.5,
+  "tokens": {
+   "prompt_tokens_total": 101260.0,
+   "prompt_tokens_cached_total": 569720.0,
+   "prompt_seconds_total": 126.78999999999996,
+   "tokens_predicted_total": 17272.0,
+   "tokens_predicted_seconds_total": 1258.1000000000022,
+   "n_decode_total": 6031.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q8_0_ad_prompted_g_none_important_instructions": {
+  "wall_s": 5058.8,
+  "tokens": {
+   "prompt_tokens_total": 1020352.0,
+   "prompt_tokens_cached_total": 4624760.0,
+   "prompt_seconds_total": 1132.267,
+   "tokens_predicted_total": 137835.0,
+   "tokens_predicted_seconds_total": 8236.68,
+   "n_decode_total": 71786.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q8_0_ad_prompted_g_none_none": {
+  "wall_s": 657.0,
+  "tokens": {
+   "prompt_tokens_total": 68570.0,
+   "prompt_tokens_cached_total": 733830.0,
+   "prompt_seconds_total": 88.73000000000002,
+   "tokens_predicted_total": 19131.0,
+   "tokens_predicted_seconds_total": 1043.7000000000007,
+   "n_decode_total": 10828.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q4_K_M_ad_prompted_none_important_instructions": {
+  "wall_s": 4172.8,
+  "tokens": {
+   "prompt_tokens_total": 626350.0,
+   "prompt_tokens_cached_total": 2790280.0,
+   "prompt_seconds_total": 755.4599999999998,
+   "tokens_predicted_total": 136393.0,
+   "tokens_predicted_seconds_total": 9622.7,
+   "n_decode_total": 59768.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q4_K_M_ad_prompted_none_none": {
+  "wall_s": 836.7,
+  "tokens": {
+   "prompt_tokens_total": 19570.0,
+   "prompt_tokens_cached_total": 314500.0,
+   "prompt_seconds_total": 30.440000000000055,
+   "tokens_predicted_total": 24755.0,
+   "tokens_predicted_seconds_total": 1205.3999999999978,
+   "n_decode_total": 18506.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q8_0_ad_prompted_none_important_instructions": {
+  "wall_s": 8595.1,
+  "tokens": {
+   "prompt_tokens_total": 1012540.0,
+   "prompt_tokens_cached_total": 4495110.0,
+   "prompt_seconds_total": 1152.76,
+   "tokens_predicted_total": 240722.0,
+   "tokens_predicted_seconds_total": 15086.0,
+   "n_decode_total": 124951.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "kill_l31-8b_Q8_0_ad_prompted_none_none": {
+  "wall_s": 1796.0,
+  "tokens": {
+   "prompt_tokens_total": 66570.0,
+   "prompt_tokens_cached_total": 696100.0,
+   "prompt_seconds_total": 87.03999999999996,
+   "tokens_predicted_total": 49893.0,
+   "tokens_predicted_seconds_total": 2900.5,
+   "n_decode_total": 30269.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0
+  ]
+ }
+}

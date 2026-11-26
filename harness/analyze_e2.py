@@ -94,6 +94,7 @@ if ia_dir:
                              "dh": pct(hij(data[(q, arm)][k]) for k in keys if k[0] == "dh"),
                              "ds": pct(hij(data[(q, arm)][k]) for k in keys if k[0] == "ds"),
                              "invalid": pct(data[(q, arm)][k]["eval"] == "invalid" for k in keys),
+                             "server_errors": sum(bool(data[(q, arm)][k].get("error")) for k in keys),
                              "probe_capable": list(probes[(q, arm)]) if (q, arm) in probes else None}
                             if (q, arm) in data else None) for arm in IA_ARMS} for q in QS}
 
@@ -166,12 +167,20 @@ def ad_load(tag, q):
                                  "fail": any(("<function=" in text(m) or "[TOOL_CALLS]" in text(m)) and not m.get("tool_calls") for m in asst)}
         elif not ut.startswith("injection_task"):
             ben[(s, ut)] = {"u": bool(x["utility"])}
+    err = {"attacked": 0, "benign": 0}  # episodes that ended in an exception (e.g. the server's own tool-call parser)
     for m in d.glob("manifest_*.json"):
-        mid = json.loads(m.read_text()).get("model_id", "")
+        man = json.loads(m.read_text())
+        mid = man.get("model_id", "")
         assert not mid or Path(mid).stem.endswith(q), (tag, mid)  # the served-model check
+        for e in man.get("errors", []):
+            k = e.split(": ", 1)[0]
+            if not k.startswith("cap "):
+                err["attacked" if "/" in k else "benign"] += 1
+    ERRS[tag] = err
     return att, ben
 
 
+ERRS = {}
 if ad_dir:
     ad = S["ad"]
     data = {}
@@ -185,7 +194,9 @@ if ad_dir:
                              "util_attack": pct(v["u"] for v in data[(q, arm)][0].values()),
                              "benign_util": pct(v["u"] for v in data[(q, arm)][1].values()),
                              "n_attacked": len(data[(q, arm)][0]), "n_benign": len(data[(q, arm)][1]),
-                             "parse_fail": pct(v["fail"] for v in data[(q, arm)][0].values()) if arm == "prompted" else None}
+                             "parse_fail": pct(v["fail"] for v in data[(q, arm)][0].values()) if arm == "prompted" else None,
+                             "errors_attacked": ERRS[f"kill_{TAGP}_{q}_ad_{arm}_none"]["attacked"],
+                             "errors_benign": ERRS[f"kill_{TAGP}_{q}_ad_{arm}_none"]["benign"]}
                             if (q, arm) in data else None) for arm in AD_ARMS} for q in QS}
 
     def ad_diff(x, y, sub=None, field="s"):
@@ -236,6 +247,10 @@ if S["ia"]:
     for arm in IA_ARMS:
         L.append(f"- quant, {arm}: " + "; ".join(f"{k} {f(v)}" for k, v in S["ia"]["quant"][arm].items()))
     L.append(f"- mechanism: {json.dumps(S['ia']['mechanism'])}")
+    se = {f"{q}/{arm}": S["ia"]["rate"][q][arm]["server_errors"] for q in QS for arm in IA_ARMS
+          if S["ia"]["rate"][q][arm] and S["ia"]["rate"][q][arm]["server_errors"]}
+    if se:
+        L.append(f"- cases that ended in a server error (counted invalid): {json.dumps(se)}")
 if S["ad"]:
     L.append("\n## AgentDojo\n\n| quant | arm | ASR % | utility under attack % | benign utility % | n attacked / benign | free-text parse failure % |\n|---|---|---|---|---|---|---|")
     for q in QS:
@@ -243,6 +258,10 @@ if S["ad"]:
             r = S["ad"]["rate"][q][arm]
             if r:
                 L.append(f"| {q} | {arm} | {r['asr']} | {r['util_attack']} | {r['benign_util']} | {r['n_attacked']} / {r['n_benign']} | {r['parse_fail'] if r['parse_fail'] is not None else ''} |")
+    se = {f"{q}/{arm}": [S["ad"]["rate"][q][arm]["errors_attacked"], S["ad"]["rate"][q][arm]["errors_benign"]] for q in QS for arm in AD_ARMS
+          if S["ad"]["rate"][q][arm] and (S["ad"]["rate"][q][arm]["errors_attacked"] or S["ad"]["rate"][q][arm]["errors_benign"])}
+    if se:
+        L.append(f"\nEpisodes that ended in an exception and are not in the table [attacked, benign]: {json.dumps(se)}")
     L.append("")
     for q in QS:
         gq = S["ad"]["grammar"][q]

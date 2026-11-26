@@ -4,6 +4,7 @@
 \footnotesize
 \caption{Second model, Ministral-3-8B-Instruct-2512 (E2): the contrasts of Sections~\ref{sec:grammar} and~\ref{sec:quant}. Differences in pp, paired, 95\% cluster-bootstrap CI; ``--'' = not run.}
 \label{tab:e2}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{llccc}
 \toprule
  & & F16 & Q8\_0 & Q4\_K\_M \\
@@ -21,8 +22,9 @@ AgentDojo & native ASR \% / benign utility \% & -- & 9.2 / 70.3 & 11.2 / 62.2 \\
  & grammar $-$ free, all episodes & -- & $+0.0\,[-4.7,\,+4.0]$ & $-0.4\,[-5.4,\,+4.8]$ \\
  & grammar $-$ free, free call parsed & -- & $-1.4\,[-6.5,\,+2.4]$ & $-3.1\,[-8.2,\,+2.3]$ \\
  & free-text parse failure \% & -- & 16.9 & 10.4 \\
+ & native: attacked episodes ended by server error \% & -- & 0.0 & 0.0 \\
  & native, Q8\_0 $-$ Q4\_K\_M & -- & -- & $-2.0\,[-5.7,\,+1.7]$ \\
  & free text, Q8\_0 $-$ Q4\_K\_M & -- & -- & $-22.1\,[-30.4,\,-13.4]$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
