@@ -26,14 +26,23 @@ SPLIT = json.loads('__SPLIT__')  # quants served across both GPUs ("0,1"), one a
 CHAT_TEMPLATE = os.environ.get("FB_CHAT_TEMPLATE", "__CHAT_TEMPLATE__")  # repo-relative --chat-template-file, "" = the GGUF's own
 AD_TOOL_DELIM = os.environ.get("FB_AD_TOOL_DELIM", "__AD_TOOL_DELIM__")  # AgentDojo text arms: role for tool results ('user' for Ministral-3)
 COLAB_STEPS = json.loads('__COLAB_STEPS__')  # Colab only: [[mode, quants, arms, slots, slot_ctx], ...] in this order; [] elsewhere
-if COLAB_STEPS:  # outputs on Google Drive (via a space-free symlink), scratch on local disk, per-case runs kept
-    DRIVE = Path("/content/drive/MyDrive/Research Papers - Colab/four-bits-e2")
+if COLAB_STEPS:  # outputs on Google Drive (via space-free symlinks), scratch on local disk, per-case runs kept
+    COLAB_ROOT = Path("/content/drive/MyDrive/Research Papers - Colab")
+    DRIVE = COLAB_ROOT / "__COLAB_DIR__"  # this job's folder; e.g. four-bits-e2 (old default), four-bits-qss
+    BINC = COLAB_ROOT / "__COLAB_BIN__"  # llama.cpp build cache; "" = <job folder>/bin_cache (old behaviour)
     if not Path("/content/drive/MyDrive").exists():
         raise SystemExit("Mount Google Drive first: from google.colab import drive; drive.mount('/content/drive')")
     DRIVE.mkdir(parents=True, exist_ok=True)
-    if not os.path.lexists("/content/fbw"):
-        os.symlink(DRIVE, "/content/fbw")
-    for k, v in (("FB_W", "/content/fbw"), ("FB_TMP", "/content/fbtmp"), ("FB_KEEP_RUNS", "1"), ("FB_BIN_CACHE", "/content/fbw/bin_cache")):
+    LW = f"/content/fbw-{DRIVE.name}"
+    if not os.path.lexists(LW):
+        os.symlink(DRIVE, LW)
+    if BINC != COLAB_ROOT:
+        BINC.mkdir(parents=True, exist_ok=True)
+        if not os.path.lexists("/content/fbbin"):
+            os.symlink(BINC, "/content/fbbin")
+    for k, v in (("FB_W", LW), ("FB_TMP", "/content/fbtmp"), ("FB_KEEP_RUNS", "1"),
+                 ("FB_SERVER_EXTRA", "--cache-ram 2048"),  # Colab has 12.7 GB RAM; the 8 GiB default host prompt cache could OOM
+                 ("FB_BIN_CACHE", "/content/fbbin" if BINC != COLAB_ROOT else f"{LW}/bin_cache")):
         os.environ.setdefault(k, v)
     if "FB_STEP" not in os.environ:  # step runner: one child process per step, so a crash in one step does not stop the rest
         if subprocess.run("nvidia-smi -L", shell=True).returncode != 0:
@@ -190,7 +199,8 @@ def start_server(q, gpu, port, np_):
     f = open(W / f"server_{q}_np{np_}_gpu{gpu}.log", "w")
     cmd = (f"exec env {env_ld} CUDA_VISIBLE_DEVICES={gpu} {LBIN}/llama-server -m {MD}/{FILEP}-{q}.gguf -ngl 99 --jinja --reasoning off "
            f"--temp 0 --top-k 1 --top-p 1 --min-p 0 --seed 0 -n 1536 -c {SLOT_CTX*np_} -np {np_} --metrics --host 127.0.0.1 --port {port}"
-           + (f" --chat-template-file {FB}/{CHAT_TEMPLATE}" if CHAT_TEMPLATE else ""))
+           + (f" --chat-template-file {FB}/{CHAT_TEMPLATE}" if CHAT_TEMPLATE else "")
+           + (f" {os.environ['FB_SERVER_EXTRA']}" if os.environ.get("FB_SERVER_EXTRA") else ""))  # speed-only server flags
     p = subprocess.Popen(cmd, shell=True, stdout=f, stderr=subprocess.STDOUT)
     for _ in range(300):
         try:
