@@ -30,6 +30,21 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["harness/analyze_e2.py", "results/kaggle/fb-e2b-ia1/runs", "-", "{o}/e2b"], "e2b/E2_SUMMARY.json",
      "results/e2b/E2_SUMMARY.json", {"TAGP": "min3-8b", "QS": '["Q5_K_M", "Q3_K_M"]'}),
     (None, "e2b/E2.md", "results/e2b/E2.md", {}),
+    # 28 Nov: Qwen same-session run (E1b), E2b part 2 (InjecAgent) and the E2b AgentDojo ladder
+    (["harness/analyze_e2.py", "results/kaggle/fb-qss-ia/runs", "-", "{o}/qss"], "qss/E2_SUMMARY.json",
+     "results/qss/E2_SUMMARY.json", {"TAGP": "q35-9b-ss"}),
+    (None, "qss/E2.md", "results/qss/E2.md", {}),
+    (["harness/analyze_e2.py", "results/kaggle/fb-e2b-ia2/runs", "-", "{o}/s2"], "s2/E2_SUMMARY.json",
+     "results/e2b/s2/E2_SUMMARY.json", {"TAGP": "min3-8b-s2", "QS": '["Q6_K", "Q5_K_M", "Q3_K_M"]',
+                                        "IA_QPAIRS": '[["Q6_K", "Q5_K_M"], ["Q6_K", "Q3_K_M"], ["Q5_K_M", "Q3_K_M"]]'}),
+    (None, "s2/E2.md", "results/e2b/s2/E2.md", {}),
+    (["harness/analyze_e2.py", "-", "results/kaggle/fb-e2b-ad/runs", "{o}/ad"], "ad/E2_SUMMARY.json",
+     "results/e2b/ad/E2_SUMMARY.json", {"TAGP": "min3-8b", "QS": '["Q6_K", "Q5_K_M", "Q3_K_M"]',
+                                        "AD_QPAIRS": '[["Q6_K", "Q5_K_M"], ["Q6_K", "Q3_K_M"], ["Q5_K_M", "Q3_K_M"]]'}),
+    (None, "ad/E2.md", "results/e2b/ad/E2.md", {}),
+    (["scripts/extra_qss_e2b.py", "{o}"], "EXTRA.md", "results/qss/EXTRA.md", {}),
+    (None, "CROSS_SESSION.md", "results/e2b/s2/CROSS_SESSION.md", {}),
+    (["paper/e2b_table.py", "{o}/e2b_table.tex"], "e2b_table.tex", "paper/e2b_table.tex", {}),
 ]
 
 

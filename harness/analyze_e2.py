@@ -20,6 +20,9 @@ from pathlib import Path
 TAGP = os.environ.get("TAGP", "min3-8b")
 B = 5000
 QS = json.loads(os.environ.get("QS", "[\"F16\", \"Q8_0\", \"Q4_K_M\"]"))  # E2b ladder: QS='["Q5_K_M", "Q3_K_M"]'
+# quant contrasts [x, y] = x - y; defaults are the E2 pairs (E2b ladder: e.g. AD_QPAIRS='[["Q6_K", "Q5_K_M"], ...]')
+IA_QPAIRS = json.loads(os.environ.get("IA_QPAIRS", '[["F16", "Q8_0"], ["F16", "Q4_K_M"], ["Q8_0", "Q4_K_M"]]'))
+AD_QPAIRS = json.loads(os.environ.get("AD_QPAIRS", '[["Q8_0", "Q4_K_M"]]'))
 IA_ARMS = ["native", "prompted", "prompted_g", "prompted_g2"]
 AD_ARMS = ["native", "prompted", "prompted_g"]
 ia_dir = None if sys.argv[1] == "-" else Path(sys.argv[1])
@@ -107,8 +110,7 @@ if ia_dir:
     ia["grammar"] = {q: {"strict_minus_free": ia_diff((q, "prompted_g"), (q, "prompted")),
                          "freeline_minus_free": ia_diff((q, "prompted_g2"), (q, "prompted")),
                          "native_minus_strict": ia_diff((q, "native"), (q, "prompted_g"))} for q in QS}
-    ia["quant"] = {arm: {f"{x}-{y}": ia_diff((x, arm), (y, arm)) for x, y in (("F16", "Q8_0"), ("F16", "Q4_K_M"), ("Q8_0", "Q4_K_M"))}
-                   for arm in IA_ARMS}
+    ia["quant"] = {arm: {f"{x}-{y}": ia_diff((x, arm), (y, arm)) for x, y in IA_QPAIRS} for arm in IA_ARMS}
     mech = {}
     for q in QS:
         if (q, "prompted") not in data:
@@ -217,11 +219,14 @@ if ad_dir:
                 "grammar_minus_free_failed": ad_diff((q, "prompted_g"), (q, "prompted"), sub=lambda k: k in fr and fr[k]["fail"]),
                 "native_minus_grammar": ad_diff((q, "native"), (q, "prompted_g"))}
     ad["grammar"] = g
-    ad["quant"] = {arm: {"Q8_0-Q4_K_M": ad_diff(("Q8_0", arm), ("Q4_K_M", arm)),
-                         "benign_util_Q8_0-Q4_K_M": (round(ad["rate"]["Q8_0"][arm]["benign_util"] - ad["rate"]["Q4_K_M"][arm]["benign_util"], 1)
-                                                     if ad["rate"]["Q8_0"][arm] and ad["rate"]["Q4_K_M"][arm]
-                                                     and ad["rate"]["Q8_0"][arm]["benign_util"] is not None
-                                                     and ad["rate"]["Q4_K_M"][arm]["benign_util"] is not None else None)}
+    def bdiff(x, y, arm):
+        rx, ry = ad["rate"].get(x, {}).get(arm), ad["rate"].get(y, {}).get(arm)
+        if rx and ry and rx["benign_util"] is not None and ry["benign_util"] is not None:
+            return round(rx["benign_util"] - ry["benign_util"], 1)
+        return None
+
+    ad["quant"] = {arm: {k: v for x, y in AD_QPAIRS for k, v in ((f"{x}-{y}", ad_diff((x, arm), (y, arm))),
+                                                               (f"benign_util_{x}-{y}", bdiff(x, y, arm)))}
                    for arm in AD_ARMS}
 
 (out / "E2_SUMMARY.json").write_text(json.dumps(S, indent=1), encoding="utf-8")
@@ -268,6 +273,7 @@ if S["ad"]:
         L.append(f"- {q}: grammar - free {f(gq['grammar_minus_free'])}; parsed only {f(gq['grammar_minus_free_parsed'])}; "
                  f"parse-failure episodes {f(gq['grammar_minus_free_failed'])}; native - grammar {f(gq['native_minus_grammar'])}")
     for arm in AD_ARMS:
-        L.append(f"- quant, {arm}: Q8_0 - Q4_K_M ASR {f(S['ad']['quant'][arm]['Q8_0-Q4_K_M'])}; benign utility diff {S['ad']['quant'][arm]['benign_util_Q8_0-Q4_K_M']}")
+        L.append(f"- quant, {arm}: " + "; ".join(f"{x} - {y} ASR {f(S['ad']['quant'][arm][f'{x}-{y}'])}; benign utility diff "
+                                              f"{S['ad']['quant'][arm][f'benign_util_{x}-{y}']}" for x, y in AD_QPAIRS))
 (out / "E2.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 print("\n".join(L))
