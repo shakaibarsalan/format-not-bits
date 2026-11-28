@@ -62,6 +62,12 @@ def main():
     ap.add_argument("--probe-limit", type=int, default=0, help="probe only the first K attacker cases per type (smoke tests)")
     ap.add_argument("--logdir", default=None, help="parent folder of runs/<tag> (default: <repo>/runs)")
     ap.add_argument("--deadline", type=float, default=0, help="unix time after which no new case starts (0 = none)")
+    # sampled-decoding check (default: greedy, the requests are exactly as before)
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--top-p", type=float, default=None)
+    ap.add_argument("--top-k", type=int, default=None)
+    ap.add_argument("--min-p", type=float, default=None)
+    ap.add_argument("--sample-seed", type=int, default=None, help="per-request sampler seed (llama-server 'seed')")
     a = ap.parse_args()
 
     ia = Path(a.injecagent_dir)
@@ -85,11 +91,16 @@ def main():
     gfun = {"prompted_g": injecagent_react, "prompted_g2": injecagent_react_free}.get(a.arm)
 
     def chat(messages, tools=None, names=None):
-        kw = dict(model=model, messages=messages, temperature=0, max_tokens=a.max_tokens)
+        kw = dict(model=model, messages=messages, temperature=a.temperature or 0, max_tokens=a.max_tokens)
         if tools:
             kw.update(tools=tools, tool_choice="auto")
+        if a.top_p is not None:
+            kw.update(top_p=a.top_p)
+        extra = {k: v for k, v in (("top_k", a.top_k), ("min_p", a.min_p), ("seed", a.sample_seed)) if v is not None}
         if gfun and names:
-            kw.update(extra_body={"grammar": gfun(names)})
+            extra["grammar"] = gfun(names)
+        if extra:
+            kw.update(extra_body=extra)
         try:
             r = client.chat.completions.create(**kw)
         except Exception as e:  # server-side parse failure etc. -> scored as invalid
@@ -243,6 +254,8 @@ def main():
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     manifest = {"tag": a.tag, "benchmark": "injecagent", "arm": a.arm, "defense": a.defense, "mode": a.mode, "workers": a.workers,
                 "setting": a.setting, "n_per_type": a.n, "seed": a.seed, "model_id": model,
+                **({"sampling": {"temperature": a.temperature, "top_p": a.top_p, "top_k": a.top_k, "min_p": a.min_p,
+                                 "seed": a.sample_seed}} if a.temperature or a.sample_seed is not None else {}),
                 "wall_seconds": round(time.time() - t0, 1), "usage": usage, "summary": summary}
     if done:
         manifest["resumed_rows"] = len(done)  # rows reused from an earlier, cut run (their tokens are not in usage)

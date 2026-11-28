@@ -13,6 +13,9 @@ DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
 FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
 NP1_NOISE = "__NP1__" == "1"
 IA_ARMS = json.loads(os.environ.get("FB_IA_ARMS", '__IA_ARMS__'))  # InjecAgent arms to run
+AD_ATTACKS = json.loads('__AD_ATTACKS__')  # AgentDojo attacks per arm, e.g. ["important_instructions", "none"] ("none" = benign)
+IA_SAMPLING = json.loads('__IA_SAMPLING__')  # {} = greedy; else {"temperature", "top_p", "top_k", "min_p", "seeds": [..], "probes": bool}:
+#   every IA arm runs once per seed, tag prefix TAGP + "s<seed>"; probes only if "probes" is true
 IA_ARMS_Q = json.loads('__IA_ARMS_Q__')  # per-precision override of IA_ARMS, e.g. {"Q5_K_M": ["prompted", "native"]}; {} = none
 MODEL_REPO, MODEL_FILE = "__MODEL_REPO__", "__MODEL_FILE__"  # one BF16 GGUF source
 FILEP, TAGP = "__FILEP__", "__TAGP__"  # file-name prefix and run-tag prefix
@@ -275,6 +278,15 @@ def run_cfg(name, port, cmds, results, qdl=None):
 def ia_jobs(q, port, workers, qdl=None):
     arms = IA_ARMS_Q.get(q, IA_ARMS)
     dl = f" --deadline {qdl - 300:.0f}" if qdl else ""  # in-flight cases get 5 min to finish
+    if IA_SAMPLING:  # sampled-decoding check: all (seed, arm) runs of this precision at the same time on one server
+        sm = IA_SAMPLING
+        flags = f" --temperature {sm['temperature']}" + "".join(f" --{k.replace('_', '-')} {sm[k]}" for k in ("top_p", "top_k", "min_p") if k in sm)
+        runs = [(sd, arm) for sd in sm["seeds"] for arm in arms]
+        base = (f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150"
+                f" --workers {max(1, workers // len(runs))}{dl}{flags}")
+        modes = ("attack", "probe") if sm.get("probes") else ("attack",)
+        return [(f"{q}_ia_sampled_{mode}", [f"{base} --sample-seed {sd} --arm {arm} --defense none --mode {mode} "
+                                             f"--tag kill_{TAGP}s{sd}_{q}_ia_{arm}_none" for sd, arm in runs]) for mode in modes]
     if IA_TOGETHER:
         base = (f"{PY} harness/run_injecagent.py --port {port} --injecagent-dir {TMP}/InjecAgent --n 150"
                 f" --workers {max(1, workers // len(arms))}{dl}")
@@ -305,7 +317,7 @@ def ad_jobs(q, port, shards):
         pairs = tuple((a, "none") for a in json.loads(os.environ["FB_AD_ARMS"]))
     for arm, dfn in [x for x in pairs if x[1] in DEFENSES]:
         tag = f"kill_{TAGP}_{q}_ad_{arm}_{dfn}"
-        for attack in ("important_instructions", "none"):
+        for attack in AD_ATTACKS:
             cmds = []
             for suite, tasks in SUITE_TASKS.items():
                 for k in range(shards):
