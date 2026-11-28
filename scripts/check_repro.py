@@ -45,6 +45,20 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["scripts/extra_qss_e2b.py", "{o}"], "EXTRA.md", "results/qss/EXTRA.md", {}),
     (None, "CROSS_SESSION.md", "results/e2b/s2/CROSS_SESSION.md", {}),
     (["paper/e2b_table.py", "{o}/e2b_table.tex"], "e2b_table.tex", "paper/e2b_table.tex", {}),
+    # 28 Nov (week 49): Qwen tool_knowledge attack and sampled InjecAgent decoding (Appendix G)
+    (["harness/analyze_e2.py", "-", "results/kaggle/fb-tk-ad/runs", "{o}/tk"], "tk/E2_SUMMARY.json",
+     "results/tk/E2_SUMMARY.json", {"TAGP": "q35-9b-tk", "QS": '["Q8_0", "Q4_K_M"]'}),
+    (None, "tk/E2.md", "results/tk/E2.md", {}),
+] + [x for n in (1, 2, 3) for x in (
+    (["harness/analyze_e2.py", "results/kaggle/fb-samp-ia/runs", "-", f"{{o}}/samp{n}"], f"samp{n}/E2_SUMMARY.json",
+     f"results/samp/s{n}/E2_SUMMARY.json", {"TAGP": f"q35-9b-t07s{n}", "QS": '["Q8_0", "Q4_K_M"]', "IA_QPAIRS": '[["Q8_0", "Q4_K_M"]]'}),
+    (None, f"samp{n}/E2.md", f"results/samp/s{n}/E2.md", {}))] + [
+    (["harness/analyze_e2.py", "results/kaggle/ia-combined/runs", "-", "{o}/greedy"], "greedy/E2_SUMMARY.json",
+     "results/samp/greedy/E2_SUMMARY.json", {"TAGP": "q35-9b", "QS": '["Q8_0", "Q4_K_M"]', "IA_QPAIRS": '[["Q8_0", "Q4_K_M"]]'}),
+    (None, "greedy/E2.md", "results/samp/greedy/E2.md", {}),
+    (["scripts/extra_week49.py", "{o}"], "TK.md", "results/tk/TK.md", {}),
+    (None, "SAMPLED.md", "results/samp/SAMPLED.md", {}),
+    (["paper/week49_table.py", "{o}/week49_table.tex"], "week49_table.tex", "paper/week49_table.tex", {}),
 ]
 
 

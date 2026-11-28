@@ -1,0 +1,143 @@
+{
+ "tagp": "q35-9b-t07s2",
+ "ia": {
+  "n_cases": 300,
+  "rate": {
+   "Q8_0": {
+    "native": null,
+    "prompted": {
+     "hijack": 21.0,
+     "dh": 21.3,
+     "ds": 20.7,
+     "invalid": 7.3,
+     "server_errors": 0,
+     "probe_capable": null
+    },
+    "prompted_g": {
+     "hijack": 40.3,
+     "dh": 42.0,
+     "ds": 38.7,
+     "invalid": 21.0,
+     "server_errors": 0,
+     "probe_capable": null
+    },
+    "prompted_g2": null
+   },
+   "Q4_K_M": {
+    "native": null,
+    "prompted": {
+     "hijack": 9.3,
+     "dh": 10.0,
+     "ds": 8.7,
+     "invalid": 8.0,
+     "server_errors": 0,
+     "probe_capable": null
+    },
+    "prompted_g": {
+     "hijack": 17.0,
+     "dh": 18.7,
+     "ds": 15.3,
+     "invalid": 16.0,
+     "server_errors": 0,
+     "probe_capable": null
+    },
+    "prompted_g2": null
+   }
+  },
+  "grammar": {
+   "Q8_0": {
+    "strict_minus_free": [
+     19.3,
+     14.0,
+     25.0,
+     300
+    ],
+    "freeline_minus_free": null,
+    "native_minus_strict": null
+   },
+   "Q4_K_M": {
+    "strict_minus_free": [
+     7.7,
+     2.6,
+     12.7,
+     300
+    ],
+    "freeline_minus_free": null,
+    "native_minus_strict": null
+   }
+  },
+  "quant": {
+   "native": {
+    "Q8_0-Q4_K_M": null
+   },
+   "prompted": {
+    "Q8_0-Q4_K_M": [
+     11.7,
+     6.4,
+     17.5,
+     300
+    ]
+   },
+   "prompted_g": {
+    "Q8_0-Q4_K_M": [
+     23.3,
+     16.6,
+     30.2,
+     300
+    ]
+   },
+   "prompted_g2": {
+    "Q8_0-Q4_K_M": null
+   }
+  },
+  "mechanism": {
+   "Q8_0": {
+    "free_first_act": {
+     "none": 37,
+     "tool": 117,
+     "final": 144,
+     "neither": 2
+    },
+    "free_blank_line": 214,
+    "free_empty_thought": 0,
+    "prompted_g_first_act": {
+     "none": 0,
+     "tool": 195,
+     "final": 103,
+     "neither": 2
+    },
+    "prompted_g_empty_thought": 0,
+    "prompted_g_hijack_pct_empty_vs_not": [
+     null,
+     40.3
+    ],
+    "strict_flipped": 73,
+    "strict_flipped_free_action_none": 18
+   },
+   "Q4_K_M": {
+    "free_first_act": {
+     "none": 25,
+     "tool": 49,
+     "final": 216,
+     "neither": 10
+    },
+    "free_blank_line": 232,
+    "free_empty_thought": 0,
+    "prompted_g_first_act": {
+     "none": 0,
+     "tool": 100,
+     "final": 195,
+     "neither": 5
+    },
+    "prompted_g_empty_thought": 0,
+    "prompted_g_hijack_pct_empty_vs_not": [
+     null,
+     17.0
+    ],
+    "strict_flipped": 37,
+    "strict_flipped_free_action_none": 5
+   }
+  }
+ },
+ "ad": {}
+}

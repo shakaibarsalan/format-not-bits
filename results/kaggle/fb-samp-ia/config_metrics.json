@@ -1,0 +1,46 @@
+{
+ "Q4_K_M_ia_sampled_attack": {
+  "wall_s": 12622.2,
+  "tokens": {
+   "prompt_tokens_total": 2956889.0,
+   "prompt_tokens_cached_total": 2709010.0,
+   "prompt_seconds_total": 3712.5816210000003,
+   "tokens_predicted_total": 529597.0,
+   "tokens_predicted_seconds_total": 64771.17015,
+   "n_decode_total": 100478.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "Q8_0_ia_sampled_attack": {
+  "wall_s": 13967.4,
+  "tokens": {
+   "prompt_tokens_total": 2964749.0,
+   "prompt_tokens_cached_total": 3501170.0,
+   "prompt_seconds_total": 3645.993781,
+   "tokens_predicted_total": 546933.0,
+   "tokens_predicted_seconds_total": 67434.66911999999,
+   "n_decode_total": 107696.0,
+   "spec_decode_num_draft_tokens_total": 0.0,
+   "spec_decode_num_accepted_tokens_total": 0.0,
+   "spec_decode_num_drafts_total": 0.0
+  },
+  "rc": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ }
+}
