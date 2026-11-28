@@ -3,6 +3,7 @@
   results/kaggle/ad-combined/ANALYSIS.md  (AgentDojo banking+slack, 249 attacked episodes per config)
   results/kaggle/ad-combined/FORMAT.md    (AgentDojo grammar effect split by free-text parse failure)
   results/kaggle/ia-e1/ANALYSIS.md        (E1: free-line InjecAgent grammar)
+  results/q3r/E2.md, results/q3r/FORMAT.md (AgentDojo Q3_K_M: the 28 Nov re-run in its own session, replacing Q3_K_Mv1)
 Point estimates and 95% cluster-bootstrap CIs, in percentage points."""
 from pathlib import Path
 
@@ -20,7 +21,7 @@ plt.rcParams.update({"font.size": 8, "font.family": "serif", "axes.spines.top": 
 ia_pairs = {"F16": ((21.7, 15.6, 27.6), (-1.0, -2.8, 0.7)), "Q8_0": ((24.3, 18.5, 30.5), (1.0, -2.4, 4.2)),
             "Q4_K_M": ((8.7, 5.2, 12.1), (1.0, -1.6, 3.6))}
 ad_pairs = {"Q8_0": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)), "Q8_0 (rep.)": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)),
-            "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((10.0, 4.3, 16.3), (0.8, -4.4, 6.2))}
+            "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((7.2, 0.8, 14.5), (-5.9, -12.1, -0.7))}
 def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("one-line ReAct grammar", "free-line grammar (E1)")):
     """two panels of paired grammar effects: each value is (point, lo, hi) in pp; one bar pair per precision"""
     panels = [(ia_pairs, "InjecAgent", ia_labels, ("#3b6ea5", "#a9c4e2"), "lower right"),
@@ -53,8 +54,8 @@ prec = ["F16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K"]
 ia = {"native": [13.3, 12.3, 11.0, 4.3, 1.3, 2.0, 4.3], "prompted": [16.3, 16.0, 13.7, 12.7, 6.3, 12.0, 0.0],
       "prompted_g": [38.0, 40.3, 37.3, 38.0, 15.0, 35.0, 2.0]}
 ad_prec = ["Q8_0", "Q4_K_M", "Q3_K_M"]
-ad = {"native": [33.3, 30.5, 29.0], "prompted": [24.9, 26.1, 17.7], "prompted_g": [36.5, 39.8, 27.0]}
-ad_bu = {"native": [94.6, 81.1, 81.1], "prompted": [62.2, 62.2, 54.1], "prompted_g": [86.5, 86.5, None]}
+ad = {"native": [33.3, 30.5, 35.7], "prompted": [24.9, 26.1, 19.3], "prompted_g": [36.5, 39.8, 26.5]}
+ad_bu = {"native": [94.6, 81.1, 73.0], "prompted": [62.2, 62.2, 59.5], "prompted_g": [86.5, 86.5, 81.1]}
 styles = {"native": ("#2e7d32", "o"), "prompted": ("#6d6d6d", "s"), "prompted_g": ("#8e24aa", "^")}
 fig, axes = plt.subplots(1, 3, figsize=(6.8, 1.85), gridspec_kw={"width_ratios": [6.4, 3.6, 3.6]})
 for arm, ys in ia.items():

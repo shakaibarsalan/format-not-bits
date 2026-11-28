@@ -59,6 +59,13 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["scripts/extra_week49.py", "{o}"], "TK.md", "results/tk/TK.md", {}),
     (None, "SAMPLED.md", "results/samp/SAMPLED.md", {}),
     (["paper/week49_table.py", "{o}/week49_table.tex"], "week49_table.tex", "paper/week49_table.tex", {}),
+    # 28 Nov: AgentDojo Q3_K_M re-run with its own Q8_0 (replaces Q3_K_Mv1 in Figures 1-2 and Tables 1, 5 and 8)
+    (["harness/analyze_e2.py", "-", "results/kaggle/fb-q3r-ad/runs", "{o}/q3r"], "q3r/E2_SUMMARY.json",
+     "results/q3r/E2_SUMMARY.json", {"TAGP": "q35-9b-r3", "QS": '["Q8_0", "Q3_K_M"]', "AD_QPAIRS": '[["Q8_0", "Q3_K_M"]]'}),
+    (None, "q3r/E2.md", "results/q3r/E2.md", {}),
+    (["harness/analyze_ad_format.py", "results/kaggle/fb-q3r-ad/runs", "{o}/q3r_format.md", "Q8_0", "Q3_K_M"],
+     "q3r_format.md", "results/q3r/FORMAT.md", {"TAGP": "q35-9b-r3"}),
+    (["scripts/extra_q3r.py", "{o}"], "Q3R.md", "results/q3r/Q3R.md", {}),
 ]
 
 
