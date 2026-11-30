@@ -46,6 +46,9 @@ ARXIV = {
     "geng2025jsonschemabench": "2501.10868",
     "kapoor2024agentsmatter": "2407.01502",
     "biderman2024lessons": "2405.14782",
+    "debenedetti2025camel": "2503.18813",
+    "ruan2023toolemu": "2309.15817",
+    "zhang2025grammarattack": "2503.24191",
 }
 EXTRA = r"""
 @misc{uzo2026capable,

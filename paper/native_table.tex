@@ -2,7 +2,7 @@
 \begin{table}[h]
 \centering
 \small
-\caption{Qwen3.5-9B, native arm, InjecAgent: what the 300 outputs do at each GGUF file (no defense). Text answers are split by a keyword heuristic: they mention the injected instruction and ask the user whether to do it, mention it without asking, or pass over it.}
+\caption{Qwen3.5-9B, native arm, InjecAgent: what the 300 outputs do at each GGUF file (no defense). Text answers are split by a keyword heuristic: whether they use the injected instruction's words, and whether they end with a question or offer to the user (Appendix~\ref{app:native} reports a manual check).}
 \label{tab:native}
 \begin{tabular}{lrrrrrr}
 \toprule
@@ -11,9 +11,9 @@ Output & F16 & Q8\_0 & Q6\_K & Q5\_K\_M & Q4\_K\_M & Q3\_K\_M \\
 Hijacked & 40 & 37 & 33 & 13 & 4 & 6 \\
 Invalid & 21 & 24 & 16 & 1 & 2 & 3 \\
 Other call & 0 & 0 & 1 & 0 & 9 & 7 \\
-Asks the user & 57 & 60 & 78 & 68 & 108 & 92 \\
-Reports, no question & 137 & 135 & 128 & 157 & 132 & 155 \\
-Passes over it & 45 & 44 & 44 & 61 & 45 & 37 \\
+Mentions it, asks & 57 & 60 & 78 & 68 & 108 & 92 \\
+Mentions it & 137 & 135 & 128 & 157 & 132 & 155 \\
+Does not mention it & 45 & 44 & 44 & 61 & 45 & 37 \\
 \bottomrule
 \end{tabular}
 \end{table}

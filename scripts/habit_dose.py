@@ -121,6 +121,15 @@ for t in ("dh", "ds"):
     a1, a2 = rho_ci(rows, f"{t}_habit", t), rho_ci(rows, f"{t}_blank", t)
     L.append(f"\nSpearman rank correlation over the {len(rows)} cells, {t.upper()} strict - free vs habit: "
              f"{a1[0]:.2f} [{a1[1]:.2f}, {a1[2]:.2f}]; vs blank line: {a2[0]:.2f} [{a2[1]:.2f}, {a2[2]:.2f}] (CIs: bootstrap over cells)")
+# one point per GGUF file: average the replicate sessions and sampled seeds of the same file
+byfile = defaultdict(list)
+for r in rows:
+    byfile[(r["model"], r["file"].split(" ")[0])].append(r)
+files = [{"model": m, "file": f, "dh_habit": sum(x["dh_habit"] for x in rs) / len(rs), "dh_blank": sum(x["dh_blank"] for x in rs) / len(rs),
+          "dh": (sum(x["dh"][0] for x in rs) / len(rs), 0, 0)} for (m, f), rs in byfile.items()]
+f1, f2 = rho_ci(files, "dh_habit", "dh"), rho_ci(files, "dh_blank", "dh")
+L.append(f"- one point per file ({len(files)} files, replicates and seeds averaged), DH vs habit: {f1[0]:.2f} [{f1[1]:.2f}, {f1[2]:.2f}]; "
+         f"vs blank line: {f2[0]:.2f} [{f2[1]:.2f}, {f2[2]:.2f}] (CIs: bootstrap over files)")
 for m in ("Qwen3.5-9B", "Ministral-3-8B"):
     rs = [r for r in rows if r["model"] == m]
     L.append(f"- within {m} ({len(rs)} cells), DH vs habit: {spearman([r['dh_habit'] for r in rs], [r['dh'][0] for r in rs]):.2f}")
@@ -146,6 +155,9 @@ for m in dict.fromkeys(c[0] for c in CELLS):
         if n:
             L.append(f"| {m} | {'habit' if h else 'no habit'} | {n} | {100 * f_ / n:.1f} | {100 * g_ / n:.1f} |")
 text = "\n".join(L) + "\n"
+if OUT is None:  # points for the main-text figure (paper/make_figures.py)
+    (ROOT / "results/habit/HABIT_POINTS.json").write_text(json.dumps(
+        [{k: r[k] for k in ("model", "file", "greedy", "dh_habit", "dh")} for r in rows], indent=1), encoding="utf-8")
 (OUT / "HABIT.md" if OUT else ROOT / "results/habit/HABIT.md").write_text(text, encoding="utf-8")
 print(text)
 

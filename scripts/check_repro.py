@@ -73,6 +73,7 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["scripts/twoway_ci.py", "{o}"], "TWOWAY.md", "results/twoway/TWOWAY.md", {}),
     (["scripts/native_outcomes.py", "{o}"], "NATIVE.md", "results/native/NATIVE.md", {}),
     (None, "native_table.tex", "paper/native_table.tex", {}),
+    (["scripts/headline_holm.py", "{o}"], "HOLM.md", "results/holm/HOLM.md", {}),
 ]
 
 

@@ -98,3 +98,38 @@ if E2.exists():
     if ia2 or ad2:
         grammar_figure(ia2, ad2, "fig3_e2_grammar_effect", ia_labels=("one-line ReAct grammar", "free-line grammar"))
         print("fig3 (E2) written")
+
+# ---- Main-text Fig 1 (1 Dec): InjecAgent ladder (Qwen3.5-9B) | strict-grammar effect vs the no-action opening ----------
+# Right panel: results/habit/HABIT_POINTS.json, written by scripts/habit_dose.py (direct-harm cases, 24 cells).
+import json as _json
+pts = _json.loads((Path(__file__).resolve().parents[1] / "results/habit/HABIT_POINTS.json").read_text())
+plt.rcParams.update({"font.size": 7})
+fig, axes = plt.subplots(1, 2, figsize=(5.6, 1.75), gridspec_kw={"width_ratios": [1.25, 1]})
+for arm, ys in ia.items():
+    c, m = styles[arm]
+    axes[0].plot(range(len(prec)), ys, marker=m, color=c, label={"prompted_g": "strict grammar"}.get(arm, names[arm]), lw=1, ms=3.5)
+axes[0].axvspan(5.5, 6.5, color="#eeeeee", zorder=0)
+axes[0].text(6, 44, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=5.5)
+axes[0].set_xticks(range(len(prec))); axes[0].set_xticklabels(prec, rotation=30, ha="right")
+axes[0].set_ylabel("hijack rate (%)"); axes[0].set_title("InjecAgent, Qwen3.5-9B, per file", fontsize=7); axes[0].set_ylim(0, 45)
+axes[0].legend(frameon=False, fontsize=6, loc="upper left", bbox_to_anchor=(0.13, 0.80), handlelength=1.2)
+mcol = {"Qwen3.5-9B": "#3b6ea8", "Ministral-3-8B": "#c0504d", "Llama-3.1-8B": "#6a9a3a"}
+for mname, col in mcol.items():
+    for greedy in (True, False):
+        rs = [r for r in pts if r["model"] == mname and r["greedy"] == greedy]
+        if not rs:
+            continue
+        axes[1].errorbar([r["dh_habit"] for r in rs], [r["dh"][0] for r in rs],
+                         yerr=[[r["dh"][0] - r["dh"][1] for r in rs], [r["dh"][2] - r["dh"][0] for r in rs]],
+                         fmt="o" if greedy else "^", ms=3, lw=0.6, capsize=1.2, color=col, mfc=col if greedy else "white",
+                         label=mname.split("-")[0] + ("" if greedy else " (sampled)"))
+axes[1].axhline(0, color="0.6", lw=0.6)
+axes[1].set_xlabel("free outputs with a no-action opening (%)")
+axes[1].set_ylabel("strict $-$ free (pp)")
+axes[1].set_title("Strict grammar effect, direct harm", fontsize=7)
+axes[1].legend(frameon=False, fontsize=5.5, loc="upper left", handlelength=1)
+axes[1].text(0.98, 0.04, "Spearman 0.96 (one point per file: 0.94)", transform=axes[1].transAxes, ha="right", va="bottom", fontsize=5.5)
+fig.tight_layout(pad=0.3)
+fig.savefig(OUT / "fig0_main.pdf")
+plt.close(fig)
+print("fig0_main written")
