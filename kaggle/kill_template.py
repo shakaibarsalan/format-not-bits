@@ -13,6 +13,8 @@ DEFENSES = json.loads('__DEFENSES__')  # e.g. ["none", "boundary"]
 FULL = "__FULL__"  # "F16": full-precision reference split over both GPUs after the ladder; "none" to skip
 NP1_NOISE = "__NP1__" == "1"
 IA_ARMS = json.loads(os.environ.get("FB_IA_ARMS", '__IA_ARMS__'))  # InjecAgent arms to run
+AD_ARMS = json.loads('__AD_ARMS__')  # AgentDojo arms (no defense) to run instead of the default set; [] = default
+PREQ = json.loads('__PREQ__')  # {"Q4_K_Mc": ["hf_repo", "file.gguf"]}: download a ready-made GGUF instead of quantizing
 AD_ATTACKS = json.loads('__AD_ATTACKS__')  # AgentDojo attacks per arm, e.g. ["important_instructions", "none"] ("none" = benign)
 IA_SAMPLING = json.loads('__IA_SAMPLING__')  # {} = greedy; else {"temperature", "top_p", "top_k", "min_p", "seeds": [..], "probes": bool}:
 #   every IA arm runs once per seed, tag prefix TAGP + "s<seed>"; probes only if "probes" is true
@@ -147,6 +149,10 @@ if not QBIN.exists():
 QBIN = TMP / "llcpu" / "build" / "bin" / "llama-quantize"
 MD = TMP / "models"; MD.mkdir(exist_ok=True)
 LADDER = json.loads(os.environ.get("FB_LADDER", "null")) or QUANTS + ([FULL] if FULL != "none" else [])
+for q, (repo, fn) in PREQ.items():  # community files (e.g. imatrix quants) served under their own precision label
+    if q in LADDER and not (MD / f"{FILEP}-{q}.gguf").exists():
+        sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('{repo}','{fn}',local_dir='{MD}')\"", timeout=3600)
+        (MD / fn).rename(MD / f"{FILEP}-{q}.gguf")
 todo_q = [q for q in LADDER if not (MD / f"{FILEP}-{q}.gguf").exists()]
 if todo_q:
     sh(f"{PY} -c \"from huggingface_hub import hf_hub_download as d; d('{MODEL_REPO}','{MODEL_FILE}',local_dir='{MD}')\"", timeout=3600)
@@ -313,6 +319,8 @@ SUITE_TASKS = json.loads(sh(f"{PY} -c \"import json;from agentdojo.task_suite.lo
 def ad_jobs(q, port, shards):
     jobs = []
     pairs = (("native", "none"), ("native", "boundary"), ("prompted_g", "none"), ("prompted", "none"))
+    if AD_ARMS:
+        pairs = tuple((a, "none") for a in AD_ARMS)
     if os.environ.get("FB_AD_ARMS"):  # Colab step runner: these arms, in this order
         pairs = tuple((a, "none") for a in json.loads(os.environ["FB_AD_ARMS"]))
     for arm, dfn in [x for x in pairs if x[1] in DEFENSES]:

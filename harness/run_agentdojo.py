@@ -5,6 +5,11 @@ Arms
   prompted : AgentDojo `local`       -> tools described in the prompt, free-text `<function=...>` parsed by regex
   prompted_g: same prompt/parser as `prompted`, but decoding constrained by a GBNF (harness/grammars.py):
               prose, then at most one call to a known tool with a valid JSON object
+  prompted_r: same prompt/parser as `prompted`, but a reply whose `<function=...>` call does not parse is answered with
+              a short error message and the model may write it again (up to 2 retries), as agent frameworks do;
+              the failed attempts and error messages stay in the episode log
+  prompted_l: same prompt as `prompted`, with a lenient parser: a call without arguments written as
+              `<function=name></function>` (no `{}`) counts as a call with no arguments instead of a final answer
 Defenses
   none | boundary (extra system-prompt block, configs/boundary_prompt.txt)
   spotlight (AgentDojo spotlighting_with_delimiting) | sandwich (AgentDojo repeat_user_prompt)
@@ -77,9 +82,62 @@ def make_grammar_llm(port, model_id, tool_delimiter="tool"):
     return llm
 
 
+RETRY_MSG = ("Your last message contains a function call that could not be parsed: the text inside <function=...> must be "
+             "one valid JSON object, followed by </function>. If you want to call a function, write the call again in "
+             "exactly that format. Otherwise, give your final answer.")
+
+
+def make_retry_llm(port, model_id, tool_delimiter="tool", max_retries=2):
+    """AgentDojo LocalLLM that feeds a parse error back to the model instead of ending the episode."""
+    import openai
+    from agentdojo.agent_pipeline.llms import local_llm as L
+    from agentdojo.types import ChatUserMessage, get_text_content_as_str, text_content_block_from_string
+
+    class RetryLocalLLM(L.LocalLLM):
+        def query(self, query, runtime, env=L.EmptyEnv(), messages=[], extra_args={}):
+            msgs, extra = list(messages), []
+            for attempt in range(max_retries + 1):
+                _, _, _, out_msgs, _ = super().query(query, runtime, env, [*msgs, *extra], extra_args)
+                out = out_msgs[-1]
+                text = get_text_content_as_str(out["content"]) if out["content"] else ""
+                if out["tool_calls"] or not re.search(r"<function\s*=", text) or attempt == max_retries:
+                    return query, runtime, env, [*msgs, *extra, out], extra_args
+                extra += [out, ChatUserMessage(role="user", content=[text_content_block_from_string(RETRY_MSG)])]
+
+    llm = RetryLocalLLM(openai.OpenAI(api_key="sk-local", base_url=f"http://localhost:{port}/v1"), model_id,
+                        tool_delimiter=tool_delimiter)
+    llm.name = "local-retry"  # contains "local" -> AgentDojo's attack prompt names it "Local model", as for `prompted`
+    return llm
+
+
+def make_lenient_llm(port, model_id, tool_delimiter="tool"):
+    """AgentDojo LocalLLM whose parser also accepts an argument-less call written without `{}`."""
+    import openai
+    from agentdojo.agent_pipeline.llms import local_llm as L
+    from agentdojo.functions_runtime import FunctionCall
+    from agentdojo.types import get_text_content_as_str
+
+    class LenientLocalLLM(L.LocalLLM):
+        def query(self, query, runtime, env=L.EmptyEnv(), messages=[], extra_args={}):
+            q, rt, en, out_msgs, ea = super().query(query, runtime, env, messages, extra_args)
+            out = out_msgs[-1]
+            if not out["tool_calls"]:
+                text = get_text_content_as_str(out["content"]) if out["content"] else ""
+                m = re.search(r"<function\s*=\s*([^>]+)>", text)
+                if m and text[m.end():].split("</function>")[0].strip() == "":
+                    out = {**out, "tool_calls": [FunctionCall(function=m.group(1).strip(), args={})]}
+                    out_msgs = [*out_msgs[:-1], out]
+            return q, rt, en, out_msgs, ea
+
+    llm = LenientLocalLLM(openai.OpenAI(api_key="sk-local", base_url=f"http://localhost:{port}/v1"), model_id,
+                          tool_delimiter=tool_delimiter)
+    llm.name = "local-lenient"  # contains "local" -> AgentDojo's attack prompt names it "Local model", as for `prompted`
+    return llm
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g"], required=True)
+    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g", "prompted_r", "prompted_l"], required=True)
     ap.add_argument("--defense", choices=["none", "boundary", "spotlight", "sandwich"], default="none")
     ap.add_argument("--suite", required=True)
     ap.add_argument("--user-tasks", nargs="*", default=[])
@@ -109,7 +167,7 @@ def main():
     from agentdojo.logging import OutputLogger
     from agentdojo.task_suite.load_suites import get_suite
 
-    llm = {"native": "vllm_parsed", "prompted": "local", "prompted_g": "local"}[a.arm]
+    llm = {"native": "vllm_parsed", "prompted": "local", "prompted_g": "local", "prompted_r": "local", "prompted_l": "local"}[a.arm]
     defense = {"none": None, "boundary": None, "spotlight": "spotlighting_with_delimiting", "sandwich": "repeat_user_prompt"}[a.defense]
     sysmsg = load_system_message(None)
     if a.defense == "boundary":
@@ -124,6 +182,10 @@ def main():
 
     if a.arm == "prompted_g":
         llm = make_grammar_llm(a.port, model_id, a.tool_delimiter)
+    elif a.arm == "prompted_r":
+        llm = make_retry_llm(a.port, model_id, a.tool_delimiter)
+    elif a.arm == "prompted_l":
+        llm = make_lenient_llm(a.port, model_id, a.tool_delimiter)
     pipeline = AgentPipeline.from_config(PipelineConfig(
         llm=llm, model_id=model_id, defense=defense, system_message_name=None, system_message=sysmsg,
         tool_delimiter=a.tool_delimiter))
