@@ -49,6 +49,13 @@ ARXIV = {
     "debenedetti2025camel": "2503.18813",
     "ruan2023toolemu": "2309.15817",
     "zhang2025grammarattack": "2503.24191",
+    "yi2023bipia": "2312.14197",
+    "wei2023jailbroken": "2307.02483",
+    "qi2024shallow": "2406.05946",
+    "andriushchenko2024adaptive": "2404.02151",
+    "liu2024formalizing": "2310.12815",
+    "evtimov2025wasp": "2504.18575",
+    "egashira2025mindthegap": "2505.23786",
 }
 EXTRA = r"""
 @misc{uzo2026capable,

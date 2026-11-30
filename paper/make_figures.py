@@ -22,6 +22,7 @@ plt.rcParams.update({"font.size": 8, "font.family": "serif", "axes.spines.top": 
 ia_pairs = {"F16": ((21.0, 14.6, 27.7), (-0.7, -2.9, 1.7)), "Q8_0": ((22.7, 17.0, 28.7), (2.7, 0.0, 5.4)),
             "Q4_K_M": ((11.7, 6.6, 16.3), (0.3, -1.1, 1.8))}
 ad_pairs = {"Q8_0": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)), "Q8_0 (rep.)": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)),
+            "Q8_0 (rep. 2)": ((15.3, 7.9, 23.7), (-2.5, -7.1, 1.7)),
             "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((7.2, 0.8, 14.5), (-5.9, -12.1, -0.7))}
 def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("strict one-line grammar", "free-line grammar")):
     """two panels of paired grammar effects: each value is (point, lo, hi) in pp; one bar pair per precision"""
@@ -42,7 +43,7 @@ def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("strict one-line grammar
         top = max([40] + [pair[j][2] + 5 for pair in d.values() for j in range(2) if pair[j]])  # keep every CI visible
         ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, top)
         ax.legend(frameon=False, fontsize=6, loc=loc)
-    axes[0][0].set_ylabel("hijack rate: grammar $-$ free\n(percentage points)")
+    axes[0][0].set_ylabel("grammar $-$ free text\n(percentage points)")
     fig.tight_layout()
     fig.savefig(OUT / f"{name}.pdf"); fig.savefig(OUT / f"{name}.png", dpi=200)
     plt.close(fig)
@@ -61,15 +62,13 @@ ad = {"native": [33.3, 30.5, 33.3, 35.7], "prompted": [24.9, 26.1, 22.5, 19.3], 
 ad_bu = {"native": [94.6, 81.1, 94.6, 73.0], "prompted": [62.2, 62.2, 62.2, 59.5], "prompted_g": [86.5, 86.5, 91.9, 81.1]}
 styles = {"native": ("#2e7d32", "o"), "prompted": ("#6d6d6d", "s"), "prompted_g": ("#8e24aa", "^")}
 names = {"native": "native", "prompted": "free text", "prompted_g": "grammar"}
-fig, axes = plt.subplots(1, 3, figsize=(6.8, 1.85), gridspec_kw={"width_ratios": [6.4, 3.6, 3.6]})
-for arm, ys in ia.items():
+fig, axes0 = plt.subplots(1, 2, figsize=(5.0, 2.0))
+axes = [None, axes0[0], axes0[1]]
+for arm in ia:
     c, m = styles[arm]
-    axes[0].plot(range(len(prec)), ys, marker=m, color=c, label=names[arm], lw=1)
-axes[0].axvspan(5.5, 6.5, color="#eeeeee", zorder=0)
-axes[0].text(6, 42, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=6)
-axes[0].set_xticks(range(len(prec))); axes[0].set_xticklabels(prec, rotation=30, ha="right")
-axes[0].set_ylabel("hijack / ASR (%)"); axes[0].set_title("InjecAgent: hijack rate"); axes[0].set_ylim(0, 45)
-axes[1].legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=6, loc="lower right", handlelength=1.2)
+    axes[1].plot([], [], marker=m, color=c, label=names[arm], lw=1)
+axes[1].set_ylabel("ASR / utility (%)")
+axes[1].legend(frameon=False, fontsize=6, loc="lower right", handlelength=1.2)
 for arm, ys in ad.items():
     c, m = styles[arm]
     for ax, v in ((axes[1], ys), (axes[2], ad_bu[arm])):

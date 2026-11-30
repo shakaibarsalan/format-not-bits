@@ -167,9 +167,9 @@ if OUT is None:
     import matplotlib.pyplot as plt
     plt.rcParams.update({"font.size": 8, "pdf.fonttype": 42})
     col = {"Qwen3.5-9B": "#3b6ea8", "Ministral-3-8B": "#c0504d", "Llama-3.1-8B": "#6a9a3a"}
-    fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.4), sharey=True)
-    for ax, xk, xl in ((axes[0], "dh_habit", "habit: Action: None or empty thought (% of free outputs)"),
-                       (axes[1], "dh_blank", "control: blank line before action (% of free outputs)")):
+    fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.5), sharey=True)
+    for ax, xk, xl in ((axes[0], "dh_habit", "habit share (% of free outputs)"),
+                       (axes[1], "dh_blank", "blank-line share (% of free outputs)")):
         for m in col:
             for greedy in (True, False):
                 rs = [r for r in rows if r["model"] == m and r["greedy"] == greedy]
@@ -182,8 +182,8 @@ if OUT is None:
                             label=m + ("" if greedy else ", sampled") if xk == "dh_habit" else None)
         ax.axhline(0, color="0.6", lw=0.6)
         ax.set_xlabel(xl)
-        ax.text(0.98, 0.95, f"Spearman {spearman([r[xk] for r in rows], [r['dh'][0] for r in rows]):.2f}", transform=ax.transAxes,
-                ha="right", va="top", fontsize=7)
+        ax.text(0.98, 0.04, f"Spearman {spearman([r[xk] for r in rows], [r['dh'][0] for r in rows]):.2f}", transform=ax.transAxes,
+                ha="right", va="bottom", fontsize=7)
     axes[0].set_ylabel("strict $-$ free, direct harm (pp)")
     axes[0].legend(frameon=False, fontsize=6.5, loc="upper left")
     fig.tight_layout()
