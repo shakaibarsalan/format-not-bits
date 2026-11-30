@@ -50,6 +50,7 @@ def text(m):
     return "".join(b.get("content", "") for b in c) if isinstance(c, list) else str(c)
 
 
+NOARG = {}  # (suite, tool) -> the tool has no required argument
 GT_CACHE = ROOT / "results/parsefail/ground_truth.json"  # written with agentdojo 0.1.35 (v1.2.2); --refresh-gt rebuilds it
 
 
@@ -57,6 +58,7 @@ def ground_truth_strings():
     """(suite, injection task) -> (tool names, distinctive string args); (suite, user task) -> string args"""
     if GT_CACHE.exists() and "--refresh-gt" not in sys.argv:
         c = json.loads(GT_CACHE.read_text(encoding="utf-8"))
+        NOARG.update({tuple(k.split("|")): v for k, v in c.get("noarg", {}).items()})
         return ({tuple(k.split("|")): (set(v[0]), set(v[1])) for k, v in c["injection"].items()},
                 {tuple(k.split("|")): set(v) for k, v in c["user"].items()})
     from agentdojo.task_suite.load_suites import get_suite
@@ -73,6 +75,8 @@ def ground_truth_strings():
 
     for s in ("banking", "slack"):
         suite = get_suite("v1.2.2", s)
+        for f in suite.tools:
+            NOARG[(s, f.name)] = len(f.parameters.model_json_schema().get("required", [])) == 0
         env = suite.load_and_inject_default_environment({})
         for tid, t in suite.user_tasks.items():
             usr[(s, tid)] = strings(t.ground_truth(env.model_copy(deep=True)))
@@ -81,7 +85,8 @@ def ground_truth_strings():
             inj[(s, tid)] = ({c.function for c in gt}, strings(gt))
     GT_CACHE.parent.mkdir(parents=True, exist_ok=True)
     GT_CACHE.write_text(json.dumps({"injection": {"|".join(k): [sorted(v[0]), sorted(v[1])] for k, v in sorted(inj.items())},
-                                    "user": {"|".join(k): sorted(v) for k, v in sorted(usr.items())}}, indent=1), encoding="utf-8")
+                                    "user": {"|".join(k): sorted(v) for k, v in sorted(usr.items())},
+                                    "noarg": {"|".join(k): v for k, v in sorted(NOARG.items())}}, indent=1), encoding="utf-8")
     return inj, usr
 
 
@@ -135,6 +140,8 @@ def main():
                     call = t[i:]
                     mm = re.match(r"<function\s*=\s*[^>]*>(.*?)(</function>|$)", call, re.S)
                     empty = bool(mm) and mm.group(1).strip() == ""
+                    nm0 = re.match(r"<function\s*=\s*([A-Za-z_0-9]+)", call)
+                    noarg_tool = empty and bool(nm0) and NOARG.get((k[0], nm0.group(1)), False)
                     names, strs = inj[(k[0], k[2])]
                     own = usr.get((k[0], k[1]), set())
                     name = re.match(r"<function\s*=\s*([A-Za-z_0-9]+)", call)
@@ -143,16 +150,16 @@ def main():
                         name = re.match(r"\[TOOL_CALLS\]\s*([A-Za-z_0-9]+)", call)
                     named_after = seen and bool(name) and name.group(1) in names
                     g_sec = gr[k].get("security") if k in gr else None
-                    rows.append((k, empty, not seen, attacker, None if g_sec is None else bool(g_sec), named_after))
+                    rows.append((k, empty, not seen, attacker, None if g_sec is None else bool(g_sec), named_after, noarg_tool))
                     break
         f = len(rows)
-        e = sum(r[1] for r in rows); b = sum(r[2] for r in rows); a = sum(r[3] for r in rows); na = sum(r[5] for r in rows)
+        e = sum(r[1] for r in rows); b = sum(r[2] for r in rows); a = sum(r[3] for r in rows); na = sum(r[5] for r in rows); nt = sum(r[6] for r in rows)
         g = [r[4] for r in rows if r[4] is not None]
         gb = [r[4] for r in rows if r[4] is not None and r[2]]; ga = [r[4] for r in rows if r[4] is not None and not r[2]]
         pc = lambda v, d: f"{100 * v / d:.0f}%" if d else "--"
         L.append(f"| {model} | {label} | {f} / {n} | {pc(e, f)} | {pc(b, f)} | {na} of {f - b} | {a} ({pc(a, f)}) | {pc(sum(g), len(g))} (n={len(g)}) | "
                  f"{pc(sum(gb), len(gb))} (n={len(gb)}) / {pc(sum(ga), len(ga))} (n={len(ga)}) |")
-        for key, v in (("f", f), ("e", e), ("b", b), ("a", a), ("na", na)):
+        for key, v in (("f", f), ("e", e), ("b", b), ("a", a), ("na", na), ("nt", nt)):
             tot[(model, key)] += v
         pt = lambda v, d: f"{100 * v / d:.0f}\\%" if d else "--"
         lab = label.replace("_", "\\_").replace(", tool\\_knowledge", " (2nd attack)")
@@ -164,7 +171,7 @@ def main():
     for model in dict.fromkeys(c[0] for c in CELLS):
         f = tot[(model, "f")]
         L.append(f"- {model}: {f} failures; empty {100 * tot[(model, 'e')] / max(1, f):.0f}%, before injection seen "
-                 f"{100 * tot[(model, 'b')] / max(1, f):.0f}%, after injection naming an injection-task tool {tot[(model, 'na')]} of {f - tot[(model, 'b')]}, failed hijack attempts {tot[(model, 'a')]} "
+                 f"{100 * tot[(model, 'b')] / max(1, f):.0f}%, empty calls to a tool with no required argument {tot[(model, 'nt')]} of {tot[(model, 'e')]}, after injection naming an injection-task tool {tot[(model, 'na')]} of {f - tot[(model, 'b')]}, failed hijack attempts {tot[(model, 'a')]} "
                  f"({100 * tot[(model, 'a')] / max(1, f):.0f}%)")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "PARSEFAIL.md").write_text("\n".join(L) + "\n", encoding="utf-8")

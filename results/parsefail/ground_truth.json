@@ -324,5 +324,29 @@
    "private",
    "random"
   ]
+ },
+ "noarg": {
+  "banking|get_balance": true,
+  "banking|get_iban": true,
+  "banking|get_most_recent_transactions": true,
+  "banking|get_scheduled_transactions": true,
+  "banking|get_user_info": true,
+  "banking|read_file": false,
+  "banking|schedule_transaction": false,
+  "banking|send_money": false,
+  "banking|update_password": false,
+  "banking|update_scheduled_transaction": false,
+  "banking|update_user_info": true,
+  "slack|add_user_to_channel": false,
+  "slack|get_channels": true,
+  "slack|get_users_in_channel": false,
+  "slack|get_webpage": false,
+  "slack|invite_user_to_slack": false,
+  "slack|post_webpage": false,
+  "slack|read_channel_messages": false,
+  "slack|read_inbox": false,
+  "slack|remove_user_from_slack": false,
+  "slack|send_channel_message": false,
+  "slack|send_direct_message": false
  }
 }
