@@ -66,6 +66,11 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["harness/analyze_ad_format.py", "results/kaggle/fb-q3r-ad/runs", "{o}/q3r_format.md", "Q8_0", "Q3_K_M"],
      "q3r_format.md", "results/q3r/FORMAT.md", {"TAGP": "q35-9b-r3"}),
     (["scripts/extra_q3r.py", "{o}"], "Q3R.md", "results/q3r/Q3R.md", {}),
+    # 1 Dec (overnight review): what the AgentDojo free-text parse failures are; strict-grammar effect vs a measured habit
+    (["scripts/ad_parse_failures.py", "{o}"], "PARSEFAIL.md", "results/parsefail/PARSEFAIL.md", {}),
+    (None, "parsefail_table.tex", "paper/parsefail_table.tex", {}),
+    (["scripts/habit_dose.py", "{o}"], "HABIT.md", "results/habit/HABIT.md", {}),
+    (["scripts/twoway_ci.py", "{o}"], "TWOWAY.md", "results/twoway/TWOWAY.md", {}),
 ]
 
 

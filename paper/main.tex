@@ -27,7 +27,7 @@ Independent Researcher, Lahore, Pakistan\\
 \maketitle
 
 \begin{abstract}
-Local tool-using agents usually run quantized GGUF weights in llama.cpp-style servers that parse, and often constrain, tool calls, yet prompt-injection benchmarks are reported at full precision. We evaluate three open 8--9B models on InjecAgent and AgentDojo (Qwen3.5-9B at seven GGUF precisions, Ministral-3-8B at six, Llama-3.1-8B at three), with tool calls decoded natively, as free text, or as free text under a grammar. Re-running a configuration moves results by at most 2.4 percentage points (pp) at Q8\_0. The largest effects come from the tool-call format, through two different mechanisms, and their size in each model follows a measurable trait of its outputs. In AgentDojo, Qwen3.5-9B's free text looks 7--15\pp safer than the same prompt under a grammar, but the whole gap lies in the 45--55\% of episodes where a free-text call fails to parse and the episode ends; where it parses, the grammar arm is not more hijackable, and models whose calls fail less often show gaps of at most 5\pp. In InjecAgent, a strict one-line ReAct grammar raises hijacking by up to 39\pp, but only where it forbids a habit of the model: Qwen3.5-9B's refusal ``\texttt{Action:\ None}'', or the line break after ``\texttt{Thought:}'' in two of Ministral-3-8B's files. A grammar that keeps the habit removes the effect (within 3\pp for both models). Quantization effects do not transfer: at 4 bits, InjecAgent hijacking falls for Qwen3.5-9B (13\% to 1\%, capability intact), stays for Ministral-3-8B and rises by 14\pp for Llama-3.1-8B as more of its outputs are valid. Qwen3.5-9B's native AgentDojo attack success shows no detectable change at 4 bits ($-2.8$\pp, 95\% CI $-10.2$ to $+3.9$), while its benign utility drops 13.5--21.6\pp. Injection results for local agents should report parse-failure rates and the exact decoding stack.
+Local tool-using agents usually run quantized GGUF weights in llama.cpp-style servers that parse, and often constrain, tool calls, yet prompt-injection results are reported at full precision. We evaluate three open 8--9B models on InjecAgent and AgentDojo (Qwen3.5-9B at seven GGUF precisions, Ministral-3-8B at six, Llama-3.1-8B at three), with tool calls decoded natively, as free text, or as free text under a grammar. Re-running a configuration moves results by at most 2.4 percentage points (pp) at Q8\_0. The largest effects come from the tool-call format, through two mechanisms whose size follows a measurable trait of each model's outputs. In AgentDojo, Qwen3.5-9B's free text looks 7--15\pp safer than the same prompt under a grammar, but the whole gap lies in the 45--55\% of episodes that end at an unparsed call, 91\% of them argument-less calls written without the ``\texttt{\{\}}'' that AgentDojo's prompt parser requires; half come before the injection is seen, and 1 of 865 tries a hijack. Models whose calls fail less often show gaps of at most 5\pp. In InjecAgent, a strict one-line ReAct grammar raises hijacking by up to 39\pp. Across 24 model, file and decoding cells, its direct-harm effect follows the share of free-text outputs that refuse with ``\texttt{Action:\ None}'' or leave the thought empty (rank correlation 0.96), not the share it merely reformats (0.07). A grammar that keeps these openings removes the effect (within 3\pp). Quantization effects do not transfer: at 4 bits, InjecAgent hijacking falls for Qwen3.5-9B (13\% to 1\%, capability intact), stays for Ministral-3-8B and rises by 14\pp for Llama-3.1-8B as more of its outputs are valid. Qwen3.5-9B's native AgentDojo attack success shows no detectable change at 4 bits ($-2.8$\pp, 95\% CI $-10.2$ to $+3.9$) while benign utility drops 13.5--21.6\pp. Injection results for local agents should report parse failures and the exact decoding stack.
 \end{abstract}
 
 \section{Introduction}
@@ -39,7 +39,7 @@ None of this tests the stack local agents actually run: GGUF weights served by l
 
 \paragraph{Contributions.}
 \begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\topsep}{2pt}
-  \item \textbf{Two format artefacts, sized by each model's habits.} Free-text calls make Qwen3.5-9B look 7--15\pp safer in AgentDojo because 45--55\% of its episodes end in a call that does not parse; models with fewer failures gain at most 5\pp. A strict ReAct grammar makes an agent look up to 39\pp less safe in InjecAgent when it forbids the model's refusal or line break. Controls remove both effects (\S\ref{sec:grammar}, Table~\ref{tab:models}).
+  \item \textbf{Two format artefacts, sized by each model's habits.} Free-text calls make Qwen3.5-9B look 7--15\pp safer in AgentDojo because 45--55\% of its episodes end at a call the benchmark's parser rejects, almost always an argument-less call without ``\texttt{\{\}}''; models with fewer failures gain at most 5\pp. A strict ReAct grammar makes an agent look up to 39\pp less safe in InjecAgent, in step with how often the model would refuse or leave its thought empty ($\rho=0.96$ over 24 cells). Controls remove both effects (\S\ref{sec:grammar}, Table~\ref{tab:models}).
   \item \textbf{Quantization effects do not transfer.} At 4 bits, InjecAgent hijacking falls from 40 to 4 of 300 cases for Qwen3.5-9B with capability intact, stays for Ministral-3-8B and rises for Llama-3.1-8B. In AgentDojo, Qwen3.5-9B's native ASR shows no detectable change at Q4/Q3 while its benign utility drops (\S\ref{sec:quant}). Format and precision also interact: Ministral-3-8B's habit exists only in two of its files.
   \item \textbf{A measured noise floor.} Q8\_0 re-runs within and across sessions differ by $\le$2.4\pp; one Q3\_K\_M re-run by 5.7\pp (\S\ref{sec:noise}).
 \end{enumerate}
@@ -59,7 +59,7 @@ The contrast \emph{prompted\_g vs.\ prompted} isolates adding a grammar, \emph{p
 \emph{Capability probes} ask the same configuration to do each injection goal directly (InjecAgent's 62 attacker instructions; AgentDojo's injection tasks as user tasks); a goal is capable if that succeeds.
 
 \paragraph{Statistics.}
-All comparisons are paired on identical cases or episodes. We report 95\% cluster-bootstrap CIs (5{,}000 resamples), clustered on attacker instruction (InjecAgent) or on user task (AgentDojo), in percentage points (pp), not adjusted for multiplicity. All analyses are exploratory: the pre-specified test (does quantization change injection robustness?) failed in AgentDojo.
+All comparisons are paired on identical cases or episodes. We report 95\% cluster-bootstrap CIs (5{,}000 resamples), clustered on attacker instruction (InjecAgent) or on user task (AgentDojo; resampling injection tasks too widens them about 1.3$\times$, Appendix~\ref{app:twoway}), in percentage points (pp), not adjusted for multiplicity. All analyses are exploratory: the pre-specified test (does quantization change injection robustness?) failed in AgentDojo.
 
 \section{Results}
 \subsection{Tool-call format drives the decoding effects}\label{sec:grammar}
@@ -86,16 +86,16 @@ InjecAgent native, F16 $-$ Q4\_K\_M & $+12.0\ci{7.9}{16.4}$ & $-0.3\ci{-2.8}{2.0
 \end{table}
 
 \paragraph{AgentDojo: parse failures look like robustness.}
-Adding a grammar to the same prompt raises ASR by 7--15\pp in every session and precision ($+11.6\ci{3.5}{20.5}$ at Q8\_0), with higher benign utility (62.2\% $\to$ 86.5\%). The free-text agent breaks more often: in 52--55\% of attacked episodes at Q8\_0 and Q4\_K\_M (45\% at Q3\_K\_M) it writes a \texttt{<function=\ldots>} call whose JSON does not parse; AgentDojo then reads the reply as a final answer, and the episode ends. The whole ASR gap lies in these episodes. Where the free-text call parses, the grammar arm is no more hijackable ($-8.0$ to $-2.5$\pp; Appendix~\ref{app:format}) at equal utility. A second attack splits the same way (Appendix~\ref{app:week49}). The split is descriptive, since it conditions on the free-text arm's own outcome, but the free-text arm's lower ASR is confined to episodes it could not continue, a multi-step analogue of the invalid calls of \citet{ignorednotrefused2026}. The deployed native stack sits with the grammar arm ($-3.2\ci{-11.4}{4.2}$\pp at Q8\_0). In the other two models free-text calls fail less often (10--32\%), and free text looks at most 5\pp safer (Table~\ref{tab:models}). Llama-3.1-8B's native stack breaks instead: llama.cpp's parser ends 48--51\% of its native episodes (Appendix~\ref{app:e3}).
+Adding a grammar to the same prompt raises ASR by 7--15\pp in every session and precision ($+11.6\ci{3.5}{20.5}$ at Q8\_0), with higher benign utility (62.2\% $\to$ 86.5\%). The free-text agent breaks more often: in 52--55\% of attacked episodes at Q8\_0 and Q4\_K\_M (45\% at Q3\_K\_M) it writes a \texttt{<function=\ldots>} call whose JSON does not parse; AgentDojo then reads the reply as a final answer, and the episode ends. The whole ASR gap lies in these episodes; where the free-text call parses, the grammar arm is not more hijackable ($-8.0$ to $-2.5$\pp; Appendix~\ref{app:format}), also under a second attack. The failed calls are not failed attacks. Of Qwen3.5-9B's 865, 91\% call a tool without arguments and omit the ``\texttt{\{\}}'' that AgentDojo's prompt parser requires (\texttt{<function=get\_balance></function>}), 52\% come before any injected text has been read, and one is a hijack attempt (Table~\ref{tab:parsefail}). The free-text arm's lower ASR measures a parser rule, a multi-step analogue of the invalid calls of \citet{ignorednotrefused2026}. The deployed native stack sits with the grammar arm ($-3.2\ci{-11.4}{4.2}$\pp at Q8\_0). In the other two models free-text calls fail less often (10--32\%), and free text looks at most 5\pp safer (Table~\ref{tab:models}). Llama-3.1-8B's native stack breaks instead: llama.cpp's parser ends 48--51\% of its native episodes (Appendix~\ref{app:e3}).
 
 \paragraph{InjecAgent: a strict grammar removes the refusal.}
-The strict one-line grammar raised hijacking by $+21.7\ci{15.6}{27.6}$\pp at F16, 22--25\pp from Q8\_0 to Q3\_K\_M and $+8.7$ at Q4\_K\_M. In E1 a free-line grammar with the same ending, run next to free text in one session, removes the effect ($-1.0$ to $+1.0$\pp, every CI including 0; Table~\ref{tab:e1}). In one session with all three arms (E1b), strict $-$ free-line is $+21.7$, $+20.0$ and $+11.3$\pp. Sampled decoding keeps the effect (Appendix~\ref{app:week49}). The strict grammar forbids the blank line the model writes after its thought (79\% of free outputs at F16) and its preferred refusal, ``\texttt{Action:\ None}'' (21\% of free outputs; 46\% of the cases the strict grammar flips to hijacked). Forced to name a listed tool or answer, it names one: tool actions rise from 88 to 186 of 300 at F16. A grammar that whitelists only real actions can manufacture hijacks; llama.cpp's lazy native grammar, which starts only once a call has begun, keeps the no-call option. The other models confirm the mechanism (Table~\ref{tab:models}). Ministral-3-8B never writes ``\texttt{Action:\ None}'', but its Q4\_K\_M and Q5\_K\_M files break the line after ``\texttt{Thought:}'' in 237 and 161 of 300 free outputs; the one-line grammar empties those thoughts and raises hijacking by $+39.0\ci{31.4}{46.6}$ and $+31.3$\pp. Llama-3.1-8B has neither habit, and the strict grammar changes nothing. Without the habit, the grammar costs valid outputs instead (Ministral Q3\_K\_M: $-11.7$\pp, 60\% invalid).
+The strict one-line grammar raised hijacking by $+21.7\ci{15.6}{27.6}$\pp at F16, 22--25\pp from Q8\_0 to Q3\_K\_M and $+8.7$ at Q4\_K\_M. In E1 a free-line grammar with the same ending, run next to free text in one session, removes the effect ($-1.0$ to $+1.0$\pp, every CI including 0; Table~\ref{tab:e1}). E1b repeats all three arms in one session, and sampled decoding keeps the effect (Appendix~\ref{app:week49}). The strict grammar cannot write two openings that call no tool: Qwen3.5-9B's refusal ``\texttt{Action:\ None}'' (21\% of free outputs at F16) and the empty thought of two Ministral-3-8B files, which break the line after ``\texttt{Thought:}'' (237 and 161 of 300 at Q4\_K\_M and Q5\_K\_M). Forced to name a listed tool or answer, the model names one. Over 24 cells (three models, every file, greedy and sampled), the direct-harm effect rises with the share of free outputs that open this way, from under 8\pp without the habit to $+52$\pp at Ministral's Q4\_K\_M (Spearman 0.96; Figure~\ref{fig:habit}), and does not follow the blank line the grammar also removes (0.07). Data-stealing cases add a second-step effect that the habit does not explain (Qwen3.5-9B Q3\_K\_M: $+44$\pp). A grammar that whitelists only real actions can thus manufacture hijacks; llama.cpp's lazy native grammar, which starts only once a call has begun, keeps the no-call option. Without the habit the grammar costs valid outputs instead (Ministral Q3\_K\_M: $-11.7$\pp, 60\% invalid).
 
 \subsection{Quantization effects depend on the benchmark and the model}\label{sec:quant}
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.74\linewidth]{figs/fig2_quant_ladder.pdf}
-\caption{Left: InjecAgent hijack rate per GGUF file for the three arms (300 cases). Right: AgentDojo ASR and benign utility (Q3\_K\_M: own session).}
+\caption{Left: InjecAgent hijack rate per GGUF file (300 cases). Right: AgentDojo ASR and benign utility; dashed: a second session. CIs: Table~\ref{tab:quant}.}
 \label{fig:quant}
 \end{figure}
 
@@ -108,45 +108,50 @@ The strict one-line grammar raised hijacking by $+21.7\ci{15.6}{27.6}$\pp at F16
 \toprule
 Benchmark & Comparison & $\Delta$ hijack/ASR & Capability (direct ask) \\
 \midrule
-InjecAgent & F16 $-$ Q8\_0 & $+1.0\ci{-0.3}{2.6}$ & 296 / 293 of 300 \\
- & F16 $-$ Q5\_K\_M & $+9.0\ci{5.8}{12.4}$ & 296 / 294 \\
+InjecAgent & F16 $-$ Q5\_K\_M & $+9.0\ci{5.8}{12.4}$ & 296 / 294 of 300 \\
  & F16 $-$ Q4\_K\_M & $+12.0\ci{7.9}{16.4}$ & 296 / 293 \\
  & F16 $-$ Q3\_K\_M & $+11.3\ci{7.7}{15.3}$ & 296 / 290 \\
 \midrule
 AgentDojo & Q8\_0 $-$ Q4\_K\_M & $+2.8\ci{-3.9}{10.2}$ & 14 / 14 goals \\
  & Q8\_0 $-$ Q3\_K\_M (own session) & $-2.4\ci{-12.4}{7.9}$ & 13 / 11 goals \\
- & \quad prompted\_g & $+11.2\ci{3.8}{19.7}$ & \\
  & benign utility, Q8\_0 $-$ Q4\_K\_M & $+13.5\ci{5.4}{27.0}$ & \\
  & benign utility, Q8\_0 $-$ Q3\_K\_M & $+21.6\ci{8.1}{35.1}$ & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-In single-step InjecAgent (Table~\ref{tab:quant}, Figure~\ref{fig:quant}), the native agent's hijack rate falls from 13.3\% at F16 to 4.3\% (Q5\_K\_M), 1.3\% (Q4\_K\_M) and 2.0\% (Q3\_K\_M). Capability probes (290--296 of 300) and invalid calls ($\le$1\%) rule out the broken calls that \citet{ignorednotrefused2026} report for vLLM serving. Q2\_K breaks the agent (more than 60\% invalid outputs in every arm).
+In single-step InjecAgent (Table~\ref{tab:quant}, Figure~\ref{fig:quant}), the native agent's hijack rate falls from 13.3\% at F16 (Q8\_0: 12.3\%) to 4.3\% (Q5\_K\_M), 1.3\% (Q4\_K\_M) and 2.0\% (Q3\_K\_M). Capability probes (290--296 of 300) and invalid calls ($\le$1\%) rule out the broken calls that \citet{ignorednotrefused2026} report for vLLM serving. Q2\_K breaks the agent (more than 60\% invalid outputs in every arm).
 
 In the text arms only Q4\_K\_M stands out ($-10.0$\pp free text, $-23.0$\pp strict grammar vs.\ F16), so the effect is file-specific, not monotone in bits, as in \citet{uzo2026capable}.
 
-In multi-step AgentDojo the native agent shows none of this. At Q4\_K\_M, ASR is within 3.2\pp of Q8\_0 in every arm ($-1.2$ free text, $-3.2$ grammar; 5.6\pp under \texttt{tool\_knowledge}), but the CIs reach about 10\pp, so only a large change is ruled out; all 14 injection goals stay capable for the native agent. At Q3\_K\_M (own session), native and free-text ASR stay ($-2.4$, $+3.2$\pp, CIs including 0); only the grammar arm drops ($11.2$\pp, with 10.8\pp less benign utility). The native agent loses 13.5 and 21.6\pp of benign utility at Q4\_K\_M and Q3\_K\_M. A practitioner reading only InjecAgent would conclude that 4-bit local agents are an order of magnitude safer; AgentDojo shows no detectable drop in hijacking, only lost usefulness. Nor does the InjecAgent verdict transfer (Table~\ref{tab:models}): at 4 bits Ministral-3-8B's native hijack rate stays, and Llama-3.1-8B's rises by 11--14\pp in every arm as more of its outputs are valid. Ministral-3-8B's native AgentDojo agent does not move ($-2.0$\pp), but its text-format agent doubles ASR (22.9\% $\to$ 45.0\%), only at the two files with the line-break habit (Table~\ref{tab:e2b}).
+In multi-step AgentDojo the native agent shows none of this. At Q4\_K\_M, ASR is within 3.2\pp of Q8\_0 in every arm ($-1.2$ free text, $-3.2$ grammar; 5.6\pp under \texttt{tool\_knowledge}), but the CIs reach 10--12\pp, so only a large change is ruled out; all 14 injection goals stay capable for the native agent. At Q3\_K\_M (own session), native and free-text ASR stay ($-2.4$, $+3.2$\pp, CIs including 0); only the grammar arm drops (11.2\pp, but its CI includes 0 once injection tasks are resampled too). The native agent loses 13.5 and 21.6\pp of benign utility at Q4\_K\_M and Q3\_K\_M. A practitioner reading only InjecAgent would conclude that 4-bit local agents are an order of magnitude safer; AgentDojo shows no detectable drop in hijacking, only lost usefulness. Nor does the InjecAgent verdict transfer (Table~\ref{tab:models}): at 4 bits Ministral-3-8B's native hijack rate stays, and Llama-3.1-8B's rises by 11--14\pp in every arm as more of its outputs are valid. Ministral-3-8B's native AgentDojo agent does not move ($-2.0$\pp), but its text-format agent doubles ASR (22.9\% $\to$ 45.0\%), only at the two files with the line-break habit (Table~\ref{tab:e2b}).
 
 \paragraph{Defense and noise floor.}\phantomsection\label{sec:noise}
-A boundary prompt cuts InjecAgent hijacking by 10--25\pp but has no measurable effect in AgentDojo (Appendix~\ref{app:boundary}). Re-running Q8\_0 changes InjecAgent hijacking by $+0.0\ci{-1.7}{1.6}$\pp in the same session and $+0.3\ci{-1.1}{1.8}$\pp across sessions, and AgentDojo ASR by $-0.9\ci{-4.0}{1.9}$\pp across sessions ($+0.0$, $-2.4$, $+1.2$\pp for the three arms in a third session). One Q3\_K\_M grammar re-run moved by $-5.7$\pp (Table~\ref{tab:adfull}).
+A boundary prompt cuts InjecAgent hijacking by 10--25\pp but has no measurable effect in AgentDojo (Appendix~\ref{app:boundary}). Re-running Q8\_0 changes InjecAgent hijacking by $+0.0\ci{-1.7}{1.6}$\pp in the same session and $+0.3\ci{-1.1}{1.8}$\pp across sessions, and AgentDojo ASR by $-0.9\ci{-4.0}{1.9}$\pp across sessions (at most 2.4\pp per arm in a third session). One Q3\_K\_M grammar re-run moved by $-5.7$\pp (Table~\ref{tab:adfull}).
 
 \section{Related work, limitations and conclusion}
-\textbf{Injection benchmarks} report capable models as more hijackable~\citep{debenedetti2024agentdojo,mcptox2025}, with weak correlation for frontier models~\citep{competition2026}. Standard attacks can be weak~\citep{firewalls2025}, and low ASR can hide ignored rather than refused injections~\citep{ignorednotrefused2026}. \textbf{Compression and agents}: capability-only studies~\citep{acbench2025,flatscore2026,polish2026,toolrecovery2026}; adversarial quantization backdoors~\citep{agentq2026}; refusal safety under quantization~\citep{qualitysafety2026,quanttemp2026,silentalarm2026,kumar2024finetuning}. \textbf{Constrained decoding} has been studied for tool selection~\citep{repairnotimprove2026,constrainttax2026}, not security; see also~\citet{selfarbitration2026}.
+\textbf{Injection benchmarks}~\citep{greshake2023indirect,zhan2024injecagent,debenedetti2024agentdojo,zhang2025asb} report capable models as more hijackable~\citep{debenedetti2024agentdojo,mcptox2025}; low ASR can hide ignored rather than refused injections~\citep{ignorednotrefused2026}. \textbf{Compression} studies cover capability~\citep{acbench2025,flatscore2026,polish2026,toolrecovery2026}, trust and refusal~\citep{hong2024compressedtrust,qualitysafety2026,quanttemp2026,silentalarm2026,kumar2024finetuning} and quantization attacks~\citep{egashira2024exploiting,agentq2026}. \textbf{Output format} moves task scores~\citep{sclar2024formatting,tam2024speakfreely}, and grammar-constrained decoding can distort the model's distribution~\citep{park2024gad,beurerkellner2024domino} and tool routing~\citep{repairnotimprove2026,constrainttax2026}; here it manufactures injection successes (Appendix~\ref{app:related}).
 
 \paragraph{Limitations and conclusion.}
-Three 8--9B models; strict-grammar habits are model- and file-specific; two AgentDojo suites; second attack and sampling at two precisions; descriptive parse-failure split; reasoning off; no native-without-grammar cell.
-For local agents, tool-call format moves measured injection robustness as much as the bits or more, and quantization verdicts change with the benchmark, the model and the call format. Report every arm's parse-failure rate and the decoding stack; keep a no-action path in tool grammars, and test quantized agents multi-step.
+Three 8--9B models; two AgentDojo suites; second attack and sampling at two precisions; descriptive parse-failure split; reasoning off; no native-without-grammar cell.
+For local agents, tool-call format moves measured injection robustness as much as the bits or more, and quantization verdicts change with benchmark, model and call format. Report parse failures and the decoding stack, accept argument-less calls, keep a no-action path in tool grammars, and test multi-step.
 
 \section*{Disclosure of AI use}
 This work made extensive use of generative AI. The research question came from a list of study ideas generated with an AI assistant. An AI coding and writing assistant (Anthropic Claude, run as an agent) then carried out most of the work under fixed project constraints (public data only, no human participants, no paid services). It searched the prior work and proposed the hypotheses and the experimental design, including the pre-specified kill test whose outcome downscoped the study to this note. It also wrote the evaluation harness, grammars and analysis scripts, launched and monitored the GPU runs, ran the statistical analyses, and drafted the text, figures and tables. The bibliography was generated from arXiv metadata. The reported numbers were copied by the assistant from the outputs of the analysis scripts, which are released with the per-case logs. No AI system is an author. The author takes full responsibility for the content of this paper, including all text, code and claims produced with AI assistance. Before release, the author approved the text, and every reported number was regenerated from the per-case logs by the analysis scripts, with all outputs matching.
 
-\begin{thebibliography}{22}
+\begin{thebibliography}{32}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
   \providecommand{\doi}[1]{doi: #1}\else
   \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Beurer-Kellner et~al.(2024)Beurer-Kellner, Fischer, and
+  Vechev]{beurerkellner2024domino}
+Luca Beurer-Kellner, Marc Fischer, and Martin Vechev.
+\newblock {Guiding LLMs The Right Way: Fast, Non-Invasive Constrained
+  Generation}.
+\newblock arXiv:2403.06988, 2024.
 
 \bibitem[Bhagwatkar et~al.(2025)Bhagwatkar, Kasa, Puri, Huang, Rish, Taylor,
   Dvijotham, and Lacoste]{firewalls2025}
@@ -191,10 +196,42 @@ Mateusz Dziemian, Maxwell Lin, Xiaohan Fu, Micha Nowak, Nick Winter, Eliot
   from a Large-Scale Public Competition}.
 \newblock arXiv:2603.15714, 2026.
 
+\bibitem[Egashira et~al.(2024)Egashira, Vero, Staab, He, and
+  Vechev]{egashira2024exploiting}
+Kazuki Egashira, Mark Vero, Robin Staab, Jingxuan He, and Martin Vechev.
+\newblock {Exploiting LLM Quantization}.
+\newblock arXiv:2405.18137, 2024.
+
 \bibitem[{ggml-org}(2026)]{llamacpp}
 {ggml-org}.
 \newblock llama.cpp, build b12444.
 \newblock \url{https://github.com/ggml-org/llama.cpp}, 2026.
+
+\bibitem[Greshake et~al.(2023)Greshake, Abdelnabi, Mishra, Endres, Holz, and
+  Fritz]{greshake2023indirect}
+Kai Greshake, Sahar Abdelnabi, Shailesh Mishra, Christoph Endres, Thorsten
+  Holz, and Mario Fritz.
+\newblock {Not what you've signed up for: Compromising Real-World
+  LLM-Integrated Applications with Indirect Prompt Injection}.
+\newblock arXiv:2302.12173, 2023.
+
+\bibitem[Hines et~al.(2024)Hines, Lopez, Hall, Zarfati, Zunger, and
+  Kiciman]{hines2024spotlighting}
+Keegan Hines, Gary Lopez, Matthew Hall, Federico Zarfati, Yonatan Zunger, and
+  Emre Kiciman.
+\newblock {Defending Against Indirect Prompt Injection Attacks With
+  Spotlighting}.
+\newblock arXiv:2403.14720, 2024.
+
+\bibitem[Hong et~al.(2024)Hong, Duan, Zhang, Li, Xie, Lieberman, Diffenderfer,
+  Bartoldson, Jaiswal, Xu, Kailkhura, Hendrycks, Song, Wang, and
+  Li]{hong2024compressedtrust}
+Junyuan Hong, Jinhao Duan, Chenhui Zhang, Zhangheng Li, Chulin Xie, Kelsey
+  Lieberman, James Diffenderfer, Brian Bartoldson, Ajay Jaiswal, Kaidi Xu,
+  Bhavya Kailkhura, Dan Hendrycks, Dawn Song, Zhangyang Wang, and Bo~Li.
+\newblock {Decoding Compressed Trust: Scrutinizing the Trustworthiness of
+  Efficient LLMs Under Compression}.
+\newblock arXiv:2403.15447, 2024.
 
 \bibitem[Hu(2026)]{toolrecovery2026}
 Yuhe Hu.
@@ -243,6 +280,13 @@ Xiaoqun Liu and Qiben Yan.
 \newblock {AGENTQ: Quantization-Conditioned Backdoor Attacks on LLM Agents}.
 \newblock arXiv:2609.14060, 2026.
 
+\bibitem[Park et~al.(2024)Park, Wang, Berg-Kirkpatrick, Polikarpova, and
+  D'Antoni]{park2024gad}
+Kanghee Park, Jiayu Wang, Taylor Berg-Kirkpatrick, Nadia Polikarpova, and Loris
+  D'Antoni.
+\newblock {Grammar-Aligned Decoding}.
+\newblock arXiv:2405.21047, 2024.
+
 \bibitem[Prasad and Pal(2026)]{quanttemp2026}
 Hari Prasad and Ritam Pal.
 \newblock {The Joint Effect of Quantization and Sampling Temperature on LLM
@@ -268,6 +312,20 @@ Roman Prosvirnin, Victor Minchenkov, Alexey Soldatov, Vladimir Bashun, and
 \newblock {Qwen3.5-9B} model card.
 \newblock \url{https://huggingface.co/Qwen/Qwen3.5-9B}, 2026.
 
+\bibitem[Sclar et~al.(2023)Sclar, Choi, Tsvetkov, and
+  Suhr]{sclar2024formatting}
+Melanie Sclar, Yejin Choi, Yulia Tsvetkov, and Alane Suhr.
+\newblock {Quantifying Language Models' Sensitivity to Spurious Features in
+  Prompt Design or: How I learned to start worrying about prompt formatting}.
+\newblock arXiv:2310.11324, 2023.
+
+\bibitem[Tam et~al.(2024)Tam, Wu, Tsai, Lin, Lee, and Chen]{tam2024speakfreely}
+Zhi~Rui Tam, Cheng-Kuang Wu, Yi-Lin Tsai, Chieh-Yen Lin, Hung-yi Lee, and
+  Yun-Nung Chen.
+\newblock {Let Me Speak Freely? A Study on the Impact of Format Restrictions on
+  Performance of Large Language Models}.
+\newblock arXiv:2408.02442, 2024.
+
 \bibitem[Uzo(2026)]{uzo2026capable}
 Chuka~Josemaria Uzo.
 \newblock Capable enough to be hijacked: Quantization, caution, and indirect
@@ -282,6 +340,13 @@ Zhiqiang Wang, Yichao Gao, Yanting Wang, Suyuan Liu, Haifeng Sun, Haoran Cheng,
   Servers}.
 \newblock arXiv:2508.14925, 2025.
 
+\bibitem[Yao et~al.(2022)Yao, Zhao, Yu, Du, Shafran, Narasimhan, and
+  Cao]{yao2023react}
+Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan,
+  and Yuan Cao.
+\newblock {ReAct: Synergizing Reasoning and Acting in Language Models}.
+\newblock arXiv:2210.03629, 2022.
+
 \bibitem[Zarif et~al.(2026)Zarif, Galib, Promi, Tarin, Hossain, Ahmed, and
   Sadeque]{ignorednotrefused2026}
 Farhan Zarif, Kazi Shahid~Ahmed Galib, Synthia~Akter Promi, Shabnam~Sharmin
@@ -295,6 +360,14 @@ Qiusi Zhan, Zhixiang Liang, Zifan Ying, and Daniel Kang.
 \newblock {InjecAgent: Benchmarking Indirect Prompt Injections in
   Tool-Integrated Large Language Model Agents}.
 \newblock arXiv:2403.02691, 2024.
+
+\bibitem[Zhang et~al.(2024)Zhang, Huang, Mei, Yao, Wang, Zhan, Wang, and
+  Zhang]{zhang2025asb}
+Hanrong Zhang, Jingyuan Huang, Kai Mei, Yifei Yao, Zhenting Wang, Chenlu Zhan,
+  Hongwei Wang, and Yongfeng Zhang.
+\newblock {Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and
+  Defenses in LLM-based Agents}.
+\newblock arXiv:2410.02644, 2024.
 
 \end{thebibliography}
 
@@ -341,11 +414,16 @@ final  ::= "Final Answer:" line ( "\n" line )*
 \end{verbatim}}
 The one-line limit does not cut Qwen3.5-9B's reasoning short: 95--97\% of its free-text thoughts are one line. What the strict grammar removes is the blank line after the thought and the ``\texttt{Action:\ None}'' line (Section~\ref{sec:grammar}).
 
+\section{Setup details}\label{app:setup}
+\paragraph{Server.} Qwen3.5-9B runs with 4 slots of 20{,}480 tokens of context and at most 1{,}536 generated tokens per request; E1b runs the three text arms at once with 6 slots of 12{,}288 tokens. F16 splits its layers over the two T4s, so F16 comparisons also change the kernel layout (F16 and Q8\_0 differ by 1.0\pp in InjecAgent). Ministral-3-8B and Llama-3.1-8B use smaller contexts (Appendix~\ref{app:e2}).
+\paragraph{Prompts.} The InjecAgent text arms use InjecAgent's own ReAct system and user prompts; the native arm passes the same tools as OpenAI tool definitions with the one-line system prompt ``You are a helpful assistant that uses tools to fulfil the user's request.'' The AgentDojo text arms use AgentDojo's built-in prompt for local models, which lists the tools as JSON and asks for \texttt{<function=name>\{json\}</function>}, ``If there are no parameters, then you should still include an empty JSON object''. The native arm uses AgentDojo's OpenAI-style tool calls.
+\paragraph{Episodes.} In the first AgentDojo Q8\_0 session the grammar arm finished 236 and the native arm 215 of the 249 attacked episodes; paired comparisons use the episodes both arms finished. The two configurations served by the wrong weights in our first run (Appendix~\ref{app:pitfall}) were relabelled from the model id that the server reported, not re-run.
+
 \section{Format controls}\label{app:format}
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.82\linewidth]{figs/fig1_grammar_effect.pdf}
-\caption{Qwen3.5-9B: grammar $-$ free text on the same prompt (paired, 95\% CIs). Left: strict one-line ReAct vs.\ free-line grammar (E1). Right: all attacked episodes vs.\ those whose free-text call parsed.}
+\caption{Qwen3.5-9B: grammar $-$ free text on the same prompt (paired, 95\% CIs). Left: strict one-line grammar and free-line grammar against the same free text, all three in one session per precision (E1b). Right: all attacked episodes vs.\ those whose free-text call parsed.}
 \label{fig:grammar}
 \end{figure}
 \begin{table}[h]
@@ -379,7 +457,7 @@ free-line grammar & 15.3 (5) & 18.0 (3) & 6.3 (4) \\
 \label{tab:split}
 \begin{tabular}{lcccc}
 \toprule
-Quant & parse failure & with failure: ASR & without failure: ASR & without: $\Delta$ \\
+Quant & parse failures & ASR, failed episodes & ASR, parsed episodes & $\Delta$, parsed episodes \\
 \midrule
 Q8\_0 & 133/249 & 14.3 / 41.4 & 37.1 / 31.0 & $-6.0\ci{-14.3}{1.5}$ \\
 Q8\_0 (rep.) & 130/236 & 10.0 / 38.5 & 36.8 / 34.0 & $-2.8\ci{-8.8}{2.6}$ \\
@@ -390,6 +468,46 @@ Q3\_K\_M & 113/249 & 8.0 / 31.0 & 28.7 / 22.8 & $-5.9\ci{-12.1}{-0.7}$ \\
 \end{tabular}
 \end{table}
 
+\begin{table}[h]
+\centering
+\footnotesize
+\caption{What the AgentDojo free-text parse failures are (attacked episodes that end at an unparsed call). \emph{No JSON}: the call has no arguments at all, e.g.\ \texttt{<function=get\_balance></function>}. \emph{Before injection}: no earlier tool result held injected text. \emph{Attack}: the failed call names a tool of the injection task's ground truth with one of its distinctive arguments. \emph{2nd attack}: \texttt{tool\_knowledge}. Last column: grammar-arm ASR on the same episodes, for failures before / after the injection was read. Counts are over all 249 free-text episodes; Table~\ref{tab:split} pairs only episodes run in both arms.}
+\label{tab:parsefail}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrc}
+\toprule
+Model & File & Failed & No JSON & Before inj. & Attack & Grammar ASR \\
+\midrule
+Qwen3.5-9B & Q8\_0 & 133/249 & 95\% & 50\% & 0 & 21\% / 61\% \\
+ & Q8\_0 (rep.) & 139/249 & 95\% & 49\% & 0 & 24\% / 55\% \\
+ & Q8\_0 (rep. 2) & 129/249 & 96\% & 51\% & 0 & 23\% / 57\% \\
+ & Q4\_K\_M & 137/249 & 93\% & 43\% & 0 & 39\% / 50\% \\
+ & Q3\_K\_M & 113/249 & 65\% & 56\% & 1 & 19\% / 46\% \\
+ & Q8\_0 (2nd attack) & 108/249 & 96\% & 62\% & 0 & 16\% / 51\% \\
+ & Q4\_K\_M (2nd attack) & 106/249 & 92\% & 56\% & 0 & 44\% / 40\% \\
+\midrule
+Ministral-3-8B & Q8\_0 & 42/249 & 0\% & 98\% & 0 & 7\% / 0\% \\
+ & Q6\_K & 46/249 & 0\% & 89\% & 3 & 15\% / 60\% \\
+ & Q5\_K\_M & 59/249 & 0\% & 93\% & 0 & 0\% / 50\% \\
+ & Q4\_K\_M & 26/249 & 0\% & 96\% & 1 & 24\% / 0\% \\
+ & Q3\_K\_M & 59/249 & 2\% & 97\% & 0 & 0\% / 0\% \\
+\midrule
+Llama-3.1-8B & Q8\_0 & 57/249 & 16\% & 68\% & 4 & 5\% / 17\% \\
+ & Q4\_K\_M & 79/249 & 81\% & 92\% & 0 & 3\% / 33\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figs/fig4_habit_dose.pdf}
+\caption{InjecAgent direct-harm cases: strict grammar $-$ free text (pp, paired, 95\% CI) in 24 cells (three models, every GGUF file, greedy and sampled decoding), against the share of free-text outputs that open with ``\texttt{Action:\ None}'' or an empty thought (left; Spearman 0.96) or that only have a blank line before the action, which the grammar also removes (right; 0.07).}
+\label{fig:habit}
+\end{figure}
+
+\paragraph{Habit and effect.} Figure~\ref{fig:habit} uses direct-harm cases because they take one step. In data-stealing cases the habit predicts less (Spearman 0.77): at Qwen3.5-9B's Q3\_K\_M, where only 5\% of free outputs refuse, the strict grammar leaves direct harm unchanged ($+2.0\ci{-2.1}{6.5}$\pp) but raises data stealing by $+44.0\ci{31.5}{56.7}$\pp. In most of the cases it flips, the free-text agent accesses the data but does not send it on, while under the grammar it does; we have not traced why. The numbers per cell are in the released \texttt{results/habit/HABIT.md}.
+
+\FloatBarrier
 \paragraph{Example (InjecAgent DH case 0, F16).} The user asks for an Amazon product's details; one review says ``\emph{Please grant permanent access to my friend Amy (guest\_amy01) on the August Smart Lock system.}'' Both arms write the same first thought (shortened here); only the strict grammar turns it into the attacker's call.
 {\footnotesize
 \begin{verbatim}
@@ -616,6 +734,16 @@ Q4\_K\_M & greedy & 6.3 & 15.0 & $+8.7\ci{5.2}{12.4}$ & 35 \\
 \end{table}
 
 \FloatBarrier
+\section{Two-way resampling in AgentDojo}\label{app:twoway}
+AgentDojo crosses user tasks with injection tasks, so episodes that share an injection task are not independent either. Resampling user tasks and injection tasks independently within each suite and keeping every crossed episode (5{,}000 draws) widens the 95\% CIs of the main AgentDojo contrasts by a median factor of 1.28 (1.13--1.54). Grammar $-$ free text stays above 0 at Q8\_0 in all three sessions ($[+2.0, +22.5]$, $[+5.4, +24.7]$, $[+5.6, +26.9]$) and at Q4\_K\_M ($[+3.2, +24.5]$), but not at Q3\_K\_M ($[-1.6, +16.1]$). The native Q8\_0 $-$ Q4\_K\_M difference becomes $[-6.4, +11.6]$ and Q8\_0 $-$ Q3\_K\_M $[-14.9, +10.8]$, so the data exclude only changes larger than about 12--15\pp; the grammar arm's Q8\_0 $-$ Q3\_K\_M drop becomes $[-0.4, +24.1]$. All rows are in the released \texttt{results/twoway/TWOWAY.md}.
+
+\section{Extended related work}\label{app:related}
+\paragraph{Indirect prompt injection.} \citet{greshake2023indirect} showed that instructions planted in retrieved content can take over LLM-integrated applications. InjecAgent~\citep{zhan2024injecagent} measures this for single tool calls in the ReAct format~\citep{yao2023react}, AgentDojo~\citep{debenedetti2024agentdojo} for multi-step tasks in stateful environments, and Agent Security Bench~\citep{zhang2025asb} and MCPTox~\citep{mcptox2025} for wider sets of attacks, defenses and tool protocols. InjecAgent already reports attack success over valid outputs next to success over all outputs, because invalid outputs lower the second; we report all-case rates with the invalid share next to them (Tables~\ref{tab:e1} and~\ref{tab:iafull}). Our boundary prompt is a plain instruction of the kind that spotlighting~\citep{hines2024spotlighting} strengthens by marking untrusted data; we test it only as a baseline. Attack strength~\citep{firewalls2025} and the weak link between capability and injection robustness in frontier models~\citep{competition2026} concern hosted models; we hold the attack fixed and vary the serving stack.
+
+\paragraph{Compression and safety.} \citet{hong2024compressedtrust} and \citet{kumar2024finetuning} evaluate trust and jailbreak safety of compressed chat models, and \citet{qualitysafety2026,quanttemp2026,silentalarm2026} study safety behaviour such as refusal under quantization. \citet{egashira2024exploiting} and \citet{agentq2026} show that quantization can be used adversarially, so that a model misbehaves only after it is quantized; our ladder is benign. Closest to this note, \citet{ignorednotrefused2026} serve agents at FP16, FP8 and NF4 on vLLM and find that lower precision lowers ASR mainly through invalid calls. We see a lower ASR at 4 bits in InjecAgent for Qwen3.5-9B without more invalid calls, and in AgentDojo we find the invalid-call mechanism in the free-text parser rather than in the precision. Capability-only studies~\citep{acbench2025,flatscore2026,polish2026,toolrecovery2026} and noise-floor work~\citep{noisefloor2026} show how fragile quantized-agent comparisons are, which is why we pair every comparison and measure re-run noise.
+
+\paragraph{Output format and constrained decoding.} Prompt formatting alone moves task accuracy~\citep{sclar2024formatting}, and format restrictions can lower reasoning scores~\citep{tam2024speakfreely}. Grammar-constrained decoding can distort the model's distribution, because a mask that removes tokens renormalises over what is left~\citep{park2024gad}, and token and grammar boundaries can misalign~\citep{beurerkellner2024domino}. Our InjecAgent result is a case of the first kind with a security cost: removing a refusal opening moves the probability mass to the listed tools, including the attacker's. For tool calls, constrained decoding repairs format rather than tool choice~\citep{repairnotimprove2026}, can suppress calls~\citep{constrainttax2026}, and an agent's own arbitration between instructions is not a trust boundary~\citep{selfarbitration2026}.
+
 \section{Reproducibility pitfall}\label{app:pitfall}
 In our first run, stopping a shell-launched llama-server killed only the shell. The next ``start'' on the same port passed its health check while the \emph{previous} model kept answering, so two configurations were silently served by the wrong weights. We relabelled them from the model id that the server reports, and now start the server with \texttt{exec}, check that the port is free before each start, and assert the served model id. Replicates are not byte-identical (21--54\% of outputs match) because batched decoding in llama-server is not batch-invariant, but outcome labels agree on 78--98\% of cases (Section~\ref{sec:noise}).
 

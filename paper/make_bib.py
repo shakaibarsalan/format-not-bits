@@ -27,6 +27,17 @@ ARXIV = {
     "silentalarm2026": "2607.12792",
     "selfarbitration2026": "2608.28502",
     "firewalls2025": "2510.05244",
+    # 1 Dec 2026 (reviewer: related work)
+    "greshake2023indirect": "2302.12173",
+    "yao2023react": "2210.03629",
+    "tam2024speakfreely": "2408.02442",
+    "beurerkellner2024domino": "2403.06988",
+    "park2024gad": "2405.21047",
+    "hong2024compressedtrust": "2403.15447",
+    "egashira2024exploiting": "2405.18137",
+    "hines2024spotlighting": "2403.14720",
+    "zhang2025asb": "2410.02644",
+    "sclar2024formatting": "2310.11324",
 }
 EXTRA = r"""
 @misc{uzo2026capable,

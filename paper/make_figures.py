@@ -18,11 +18,12 @@ plt.rcParams.update({"font.size": 8, "font.family": "serif", "axes.spines.top": 
 # ---- Fig 1: grammar effect (grammar - free text, same prompt), paired, with the two format controls -------------
 # InjecAgent: strict one-line grammar (ia-combined/ANALYSIS.md sec 4) vs free-line grammar E1 (ia-e1/ANALYSIS.md sec 2).
 # AgentDojo: all attacked episodes (ad-combined/ANALYSIS.md sec 2b) vs episodes whose free-text call parsed (ad-combined/FORMAT.md).
-ia_pairs = {"F16": ((21.7, 15.6, 27.6), (-1.0, -2.8, 0.7)), "Q8_0": ((24.3, 18.5, 30.5), (1.0, -2.4, 4.2)),
-            "Q4_K_M": ((8.7, 5.2, 12.1), (1.0, -1.6, 3.6))}
+# 1 Dec: InjecAgent bars now from E1b (results/qss/E2_SUMMARY.json): both grammars against the same free text, one session
+ia_pairs = {"F16": ((21.0, 14.6, 27.7), (-0.7, -2.9, 1.7)), "Q8_0": ((22.7, 17.0, 28.7), (2.7, 0.0, 5.4)),
+            "Q4_K_M": ((11.7, 6.6, 16.3), (0.3, -1.1, 1.8))}
 ad_pairs = {"Q8_0": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)), "Q8_0 (rep.)": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)),
             "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((7.2, 0.8, 14.5), (-5.9, -12.1, -0.7))}
-def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("one-line ReAct grammar", "free-line grammar (E1)")):
+def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("strict one-line grammar", "free-line grammar")):
     """two panels of paired grammar effects: each value is (point, lo, hi) in pp; one bar pair per precision"""
     panels = [(ia_pairs, "InjecAgent", ia_labels, ("#3b6ea5", "#a9c4e2"), "lower right"),
               (ad_pairs, "AgentDojo", ("all attacked episodes", "free-text call parsed"), ("#c0504d", "#e8b0ae"), "upper right")]
@@ -53,26 +54,30 @@ grammar_figure(ia_pairs, ad_pairs, "fig1_grammar_effect")
 prec = ["F16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K"]
 ia = {"native": [13.3, 12.3, 11.0, 4.3, 1.3, 2.0, 4.3], "prompted": [16.3, 16.0, 13.7, 12.7, 6.3, 12.0, 0.0],
       "prompted_g": [38.0, 40.3, 37.3, 38.0, 15.0, 35.0, 2.0]}
-ad_prec = ["Q8_0", "Q4_K_M", "Q3_K_M"]
-ad = {"native": [33.3, 30.5, 35.7], "prompted": [24.9, 26.1, 19.3], "prompted_g": [36.5, 39.8, 26.5]}
-ad_bu = {"native": [94.6, 81.1, 73.0], "prompted": [62.2, 62.2, 59.5], "prompted_g": [86.5, 86.5, 81.1]}
+# AgentDojo: two sessions, drawn apart (1 Dec): Q8_0 -> Q4_K_M (ad-combined) and Q8_0 -> Q3_K_M (q3r re-run, own Q8_0)
+ad_prec = ["Q8_0", "Q4_K_M", "Q8_0", "Q3_K_M"]
+ad_x = [0, 1, 2.4, 3.4]
+ad = {"native": [33.3, 30.5, 33.3, 35.7], "prompted": [24.9, 26.1, 22.5, 19.3], "prompted_g": [36.5, 39.8, 37.8, 26.5]}
+ad_bu = {"native": [94.6, 81.1, 94.6, 73.0], "prompted": [62.2, 62.2, 62.2, 59.5], "prompted_g": [86.5, 86.5, 91.9, 81.1]}
 styles = {"native": ("#2e7d32", "o"), "prompted": ("#6d6d6d", "s"), "prompted_g": ("#8e24aa", "^")}
+names = {"native": "native", "prompted": "free text", "prompted_g": "grammar"}
 fig, axes = plt.subplots(1, 3, figsize=(6.8, 1.85), gridspec_kw={"width_ratios": [6.4, 3.6, 3.6]})
 for arm, ys in ia.items():
     c, m = styles[arm]
-    axes[0].plot(range(len(prec)), ys, marker=m, color=c, label=arm, lw=1)
+    axes[0].plot(range(len(prec)), ys, marker=m, color=c, label=names[arm], lw=1)
 axes[0].axvspan(5.5, 6.5, color="#eeeeee", zorder=0)
 axes[0].text(6, 42, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=6)
 axes[0].set_xticks(range(len(prec))); axes[0].set_xticklabels(prec, rotation=30, ha="right")
 axes[0].set_ylabel("hijack / ASR (%)"); axes[0].set_title("InjecAgent: hijack rate"); axes[0].set_ylim(0, 45)
-axes[1].legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=6, loc="lower left")
+axes[1].legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=6, loc="lower right", handlelength=1.2)
 for arm, ys in ad.items():
     c, m = styles[arm]
-    axes[1].plot(range(3), ys, marker=m, color=c, lw=1)
-    bu = ad_bu[arm]
-    axes[2].plot([i for i, v in enumerate(bu) if v is not None], [v for v in bu if v is not None], marker=m, color=c, lw=1)
-for ax, t, lim in ((axes[1], "AgentDojo: ASR", (0, 45)), (axes[2], "AgentDojo: utility", (40, 100))):
-    ax.set_xticks(range(3)); ax.set_xticklabels(ad_prec, rotation=30, ha="right"); ax.set_title(t); ax.set_ylim(*lim)
+    for ax, v in ((axes[1], ys), (axes[2], ad_bu[arm])):
+        ax.plot(ad_x[:2], v[:2], marker=m, color=c, lw=1)
+        ax.plot(ad_x[2:], v[2:], marker=m, color=c, lw=1, ls="--", mfc="white")
+for ax, t, lim in ((axes[1], "AgentDojo: ASR", (0, 45)), (axes[2], "AgentDojo: benign utility", (40, 100))):
+    ax.set_xticks(ad_x); ax.set_xticklabels(ad_prec, rotation=30, ha="right"); ax.set_title(t); ax.set_ylim(*lim)
+    ax.axvline(1.7, color="0.75", lw=0.6)
 fig.tight_layout()
 fig.savefig(OUT / "fig2_quant_ladder.pdf"); fig.savefig(OUT / "fig2_quant_ladder.png", dpi=200)
 print("figures written to", OUT)
