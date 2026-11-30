@@ -71,6 +71,8 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (None, "parsefail_table.tex", "paper/parsefail_table.tex", {}),
     (["scripts/habit_dose.py", "{o}"], "HABIT.md", "results/habit/HABIT.md", {}),
     (["scripts/twoway_ci.py", "{o}"], "TWOWAY.md", "results/twoway/TWOWAY.md", {}),
+    (["scripts/native_outcomes.py", "{o}"], "NATIVE.md", "results/native/NATIVE.md", {}),
+    (None, "native_table.tex", "paper/native_table.tex", {}),
 ]
 
 

@@ -38,6 +38,14 @@ ARXIV = {
     "hines2024spotlighting": "2403.14720",
     "zhang2025asb": "2410.02644",
     "sclar2024formatting": "2310.11324",
+    "chen2024struq": "2402.06363",
+    "chen2024secalign": "2410.05451",
+    "wallace2024hierarchy": "2404.13208",
+    "willard2023outlines": "2307.09702",
+    "dong2024xgrammar": "2411.15100",
+    "geng2025jsonschemabench": "2501.10868",
+    "kapoor2024agentsmatter": "2407.01502",
+    "biderman2024lessons": "2405.14782",
 }
 EXTRA = r"""
 @misc{uzo2026capable,
@@ -77,4 +85,7 @@ for key, aid in ARXIV.items():
                f"  year = {{{year}}},\n  howpublished = {{arXiv:{aid}}},\n  eprint = {{{aid}}},\n  archivePrefix = {{arXiv}}\n}}")
     print(key, aid, year, title[:70], f"({len(authors)} authors)", file=sys.stderr)
     time.sleep(2)
-Path(__file__).with_name("refs.bib").write_text("\n".join(out) + "\n" + EXTRA, encoding="utf-8")
+BIB = "\n".join(out) + "\n" + EXTRA
+for ch, tex in (("ć", "{\\'c}"), ("ł", "{\\l}")):  # not in the T1 text fonts: write them as TeX accents
+    BIB = BIB.replace(ch, tex)
+Path(__file__).with_name("refs.bib").write_text(BIB, encoding="utf-8")
