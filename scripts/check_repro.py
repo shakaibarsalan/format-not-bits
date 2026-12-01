@@ -76,6 +76,7 @@ CHECKS = [  # (command args after the script, output written, committed file)
     (["scripts/headline_holm.py", "{o}"], "HOLM.md", "results/holm/HOLM.md", {}),
     # 1 Dec (reviewer-gap runs): retry on parse error (fb-retry-ad) and a community imatrix Q4_K_M (fb-cq4-ia)
     (["scripts/extra_dec1.py", "{o}"], "DEC1.md", "results/dec1/DEC1.md", {}),
+    (["scripts/review_checks.py", "{o}"], "REVIEW_CHECKS.md", "results/review/REVIEW_CHECKS.md", {}),
 ]
 
 

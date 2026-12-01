@@ -166,7 +166,7 @@ if OUT is None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.rcParams.update({"font.size": 8, "pdf.fonttype": 42})
-    col = {"Qwen3.5-9B": "#3b6ea8", "Ministral-3-8B": "#c0504d", "Llama-3.1-8B": "#6a9a3a"}
+    col = {"Qwen3.5-9B": "#2c6fbb", "Ministral-3-8B": "#e08a2c", "Llama-3.1-8B": "#222222"}
     # main Figure 1 (right) already shows direct harm vs habit; here: data stealing vs habit, and the blank-line control
     fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.5))
     for ax, xk, yk, xl, yl in ((axes[0], "ds_habit", "ds", "habit share, data-stealing cases (%)", "strict $-$ free, data stealing (pp)"),

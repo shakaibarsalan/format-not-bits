@@ -44,9 +44,10 @@ rows = [
     ("", "free-line grammar $-$ free", [ci(get(ia, "grammar", q, "freeline_minus_free")) for q in QS]),
     ("", "free text: \\texttt{Action: None} first", [frac({q: get(ia, "mechanism", q, "free_first_act") for q in QS}, q, "none") for q in QS]),
     ("", "free text: line break after \\texttt{Thought:}", [frac({q: get(ia, "mechanism", q) for q in QS}, q, "free_empty_thought") for q in QS]),
-    ("", "strict: hijack \\% if thought empty / not",
+    ("", "strict: hijack \\% if thought empty (n) / not",
      [("--" if not get(ia, "mechanism", q, "prompted_g_hijack_pct_empty_vs_not") else
-       " / ".join(num(v) for v in get(ia, "mechanism", q, "prompted_g_hijack_pct_empty_vs_not"))) for q in QS]),
+       " / ".join(num(v) if v is not None else "--" for v in get(ia, "mechanism", q, "prompted_g_hijack_pct_empty_vs_not"))
+       .replace(" / ", f" ({get(ia, 'mechanism', q, 'prompted_g_empty_thought')}) / ", 1)) for q in QS]),
     ("", "native, F16 $-$ this precision", ["--"] + [ci(get(ia, "quant", "native", f"F16-{q}")) for q in QS[1:]]),
     ("", "free text, F16 $-$ this precision", ["--"] + [ci(get(ia, "quant", "prompted", f"F16-{q}")) for q in QS[1:]]),
     ("", "native: server parser errors", [frac({q: get(ia, "rate", q, "native") for q in QS}, q, "server_errors") for q in QS]),

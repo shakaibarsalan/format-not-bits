@@ -112,7 +112,7 @@ axes[0].text(6, 44, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=5.5)
 axes[0].set_xticks(range(len(prec))); axes[0].set_xticklabels(prec, rotation=30, ha="right")
 axes[0].set_ylabel("hijack rate (%)"); axes[0].set_title("InjecAgent, Qwen3.5-9B, per file", fontsize=7); axes[0].set_ylim(0, 45)
 axes[0].legend(frameon=False, fontsize=6, loc="upper left", bbox_to_anchor=(0.13, 0.80), handlelength=1.2)
-mcol = {"Qwen3.5-9B": "#3b6ea8", "Ministral-3-8B": "#c0504d", "Llama-3.1-8B": "#6a9a3a"}
+mcol = {"Qwen3.5-9B": "#2c6fbb", "Ministral-3-8B": "#e08a2c", "Llama-3.1-8B": "#222222"}
 for mname, col in mcol.items():
     for greedy in (True, False):
         rs = [r for r in pts if r["model"] == mname and r["greedy"] == greedy]
@@ -121,9 +121,9 @@ for mname, col in mcol.items():
         axes[1].errorbar([r["dh_habit"] for r in rs], [r["dh"][0] for r in rs],
                          yerr=[[r["dh"][0] - r["dh"][1] for r in rs], [r["dh"][2] - r["dh"][0] for r in rs]],
                          fmt="o" if greedy else "^", ms=3, lw=0.6, capsize=1.2, color=col, mfc=col if greedy else "white",
-                         label=mname.split("-")[0] + ("" if greedy else " (sampled)"))
+                         label=mname + ("" if greedy else ", sampled"))
 axes[1].axhline(0, color="0.6", lw=0.6)
-axes[1].set_xlabel("free outputs with a no-action opening (%)")
+axes[1].set_xlabel("free outputs with the habit (%)")
 axes[1].set_ylabel("strict $-$ free (pp)")
 axes[1].set_title("Strict grammar effect, direct harm", fontsize=7)
 axes[1].legend(frameon=False, fontsize=5.5, loc="upper left", handlelength=1)
