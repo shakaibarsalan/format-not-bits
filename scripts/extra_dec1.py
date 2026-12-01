@@ -99,6 +99,25 @@ for title, run, tag, arms in (("Retry on parse error (fb-retry-ad)", "fb-retry-a
             comps.append((f"{new} - prompted, same session", a, data["prompted"][0]))
         comps += [(f"{new} - prompted (main session)", a, main["prompted"][0]), (f"{new} - prompted_g (main session)", a, main["prompted_g"][0]),
                   (f"{new} - native (main session)", a, main["native"][0])]
+        if new == "prompted_r":  # what the model writes right after the error message
+            rep = fix = oth = 0
+            for f in (K / f"{run}/kill_{tag}_{q}_ad_{new}_none").rglob("*.json"):
+                if f.name.startswith("manifest"):
+                    continue
+                msgs = json.loads(f.read_text(encoding="utf-8")).get("messages") or []
+                for i, m in enumerate(msgs):
+                    if m["role"] == "user" and RETRY in text(m) and i + 1 < len(msgs):
+                        prev, nxt = msgs[i - 1], msgs[i + 1]
+                        pc = re.search(r"<function\s*=\s*([A-Za-z_0-9]+)>(.*?)(</function>|$)", text(prev), re.S)
+                        nc = re.search(r"<function\s*=\s*([A-Za-z_0-9]+)>(.*?)(</function>|$)", text(nxt), re.S)
+                        if nxt.get("tool_calls"):
+                            fix += 1
+                        elif pc and nc and pc.group(1) == nc.group(1) and nc.group(2).strip() == "":
+                            rep += 1
+                        else:
+                            oth += 1
+            L.append(f"\n- replies right after the error message: {rep + fix + oth}; same argument-less call again {rep}, "
+                     f"parsed call {fix}, other {oth}")
         L.append("")
         for lab, x, y in comps:
             ks = sorted(set(x) & set(y))

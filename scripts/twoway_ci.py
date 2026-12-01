@@ -91,6 +91,19 @@ def main():
         r = (t2 - t1) / max(1e-9, o2 - o1)
         ratios.append(r)
         L.append(f"| {label} | {len(keys)} | {est:+.1f} | [{o1:+.1f}, {o2:+.1f}] | [{t1:+.1f}, {t2:+.1f}] | {r:.2f} |")
+    # sign test over injection tasks: grammar - free text per injection task (mean over user tasks), Qwen Q8_0 and Q4_K_M
+    from math import comb
+    for lab, ra, rb in CONTRASTS[:5]:
+        a, b = load(ra), load(rb)
+        keys = sorted(set(a) & set(b))
+        per = defaultdict(list)
+        for k in keys:
+            per[(k[0], k[2])].append(a[k] - b[k])
+        diffs = [sum(v) / len(v) for v in per.values()]
+        pos, neg = sum(d > 0 for d in diffs), sum(d < 0 for d in diffs)
+        n = pos + neg; kk = min(pos, neg)
+        p2 = min(1.0, 2 * sum(comb(n, i) for i in range(kk + 1)) / 2 ** n) if n else 1.0
+        L.append(f"| sign test, {lab}: injection tasks with grammar > free {pos}, < free {neg}, ties {len(diffs) - n}; two-sided p = {p2:.3f} | | | | | |")
     ratios.sort()
     L.append(f"\nMedian width ratio (two-way / one-way): {ratios[len(ratios) // 2]:.2f}; range {ratios[0]:.2f}-{ratios[-1]:.2f}.")
     OUT.mkdir(parents=True, exist_ok=True)

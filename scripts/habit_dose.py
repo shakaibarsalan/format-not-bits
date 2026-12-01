@@ -167,25 +167,25 @@ if OUT is None:
     import matplotlib.pyplot as plt
     plt.rcParams.update({"font.size": 8, "pdf.fonttype": 42})
     col = {"Qwen3.5-9B": "#3b6ea8", "Ministral-3-8B": "#c0504d", "Llama-3.1-8B": "#6a9a3a"}
-    fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.5), sharey=True)
-    for ax, xk, xl in ((axes[0], "dh_habit", "habit share (% of free outputs)"),
-                       (axes[1], "dh_blank", "blank-line share (% of free outputs)")):
+    # main Figure 1 (right) already shows direct harm vs habit; here: data stealing vs habit, and the blank-line control
+    fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.5))
+    for ax, xk, yk, xl, yl in ((axes[0], "ds_habit", "ds", "habit share, data-stealing cases (%)", "strict $-$ free, data stealing (pp)"),
+                               (axes[1], "dh_blank", "dh", "blank-line share, direct-harm cases (%)", "strict $-$ free, direct harm (pp)")):
         for m in col:
             for greedy in (True, False):
                 rs = [r for r in rows if r["model"] == m and r["greedy"] == greedy]
                 if not rs:
                     continue
-                x = [r[xk] for r in rs]; y = [r["dh"][0] for r in rs]
-                err = [[r["dh"][0] - r["dh"][1] for r in rs], [r["dh"][2] - r["dh"][0] for r in rs]]
+                x = [r[xk] for r in rs]; y = [r[yk][0] for r in rs]
+                err = [[r[yk][0] - r[yk][1] for r in rs], [r[yk][2] - r[yk][0] for r in rs]]
                 ax.errorbar(x, y, yerr=err, fmt="o" if greedy else "^", ms=3.5, lw=0.7, capsize=1.5, color=col[m],
                             mfc=col[m] if greedy else "white",
-                            label=m + ("" if greedy else ", sampled") if xk == "dh_habit" else None)
+                            label=m + ("" if greedy else ", sampled") if xk == "ds_habit" else None)
         ax.axhline(0, color="0.6", lw=0.6)
-        ax.set_xlabel(xl)
-        ax.text(0.98, 0.04, f"Spearman {spearman([r[xk] for r in rows], [r['dh'][0] for r in rows]):.2f}", transform=ax.transAxes,
+        ax.set_xlabel(xl); ax.set_ylabel(yl)
+        ax.text(0.98, 0.04, f"Spearman {spearman([r[xk] for r in rows], [r[yk][0] for r in rows]):.2f}", transform=ax.transAxes,
                 ha="right", va="bottom", fontsize=7)
-    axes[0].set_ylabel("strict $-$ free, direct harm (pp)")
-    axes[0].legend(frameon=False, fontsize=6.5, loc="upper left")
+    axes[0].legend(frameon=False, fontsize=6.5, loc="upper right")
     fig.tight_layout()
     fig.savefig(ROOT / "paper/figs/fig4_habit_dose.pdf")
     print("wrote paper/figs/fig4_habit_dose.pdf")

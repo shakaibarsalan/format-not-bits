@@ -62,7 +62,7 @@ EXTRA = r"""
   title = {Capable Enough to Be Hijacked: Quantization, Caution, and Indirect Prompt Injection in Small Edge {LLMs}},
   author = {Uzo, Chuka Josemaria},
   year = {2026},
-  howpublished = {Zenodo preprint},
+  howpublished = {Zenodo preprint, doi:10.5281/zenodo.22962299},
   doi = {10.5281/zenodo.22962299}
 }
 @misc{llamacpp,
@@ -84,6 +84,8 @@ def esc(s):
     return s.replace("&", r"\&").replace("%", r"\%").replace("_", r"\_").replace("#", r"\#")
 
 
+VENUE = {'debenedetti2024agentdojo': 'NeurIPS 2024 Datasets and Benchmarks', 'zhan2024injecagent': 'Findings of ACL 2024', 'yao2023react': 'ICLR 2023', 'sclar2024formatting': 'ICLR 2024', 'qi2024shallow': 'ICLR 2025', 'egashira2024exploiting': 'NeurIPS 2024', 'park2024gad': 'NeurIPS 2024', 'greshake2023indirect': 'AISec 2023', 'wei2023jailbroken': 'NeurIPS 2023', 'andriushchenko2024adaptive': 'ICLR 2025', 'liu2024formalizing': 'USENIX Security 2024', 'hong2024compressedtrust': 'ICML 2024', 'beurerkellner2024domino': 'ICML 2024', 'zhang2025asb': 'ICLR 2025', 'ruan2023toolemu': 'ICLR 2024', 'chen2024struq': 'USENIX Security 2025', 'dong2024xgrammar': 'MLSys 2025', 'egashira2025mindthegap': 'ICML 2025', 'tam2024speakfreely': 'EMNLP 2024 Industry Track'}  # published versions we are sure of; the arXiv ID stays
+
 out = []
 for key, aid in ARXIV.items():
     req = urllib.request.Request("https://arxiv.org/abs/" + aid, headers={"User-Agent": "Mozilla/5.0"})
@@ -92,7 +94,7 @@ for key, aid in ARXIV.items():
     authors = [html.unescape(a) for a in re.findall(r'<meta name="citation_author" content="(.*?)"', t)]
     year = re.search(r'<meta name="citation_date" content="(\d{4})', t).group(1)
     out.append(f"@misc{{{key},\n  title = {{{{{esc(title)}}}}},\n  author = {{{esc(' and '.join(authors))}}},\n"
-               f"  year = {{{year}}},\n  howpublished = {{arXiv:{aid}}},\n  eprint = {{{aid}}},\n  archivePrefix = {{arXiv}}\n}}")
+               f"  year = {{{year}}},\n  howpublished = {{{(VENUE[key] + '; ') if key in VENUE else ''}arXiv:{aid}}},\n  eprint = {{{aid}}},\n  archivePrefix = {{arXiv}}\n}}")
     print(key, aid, year, title[:70], f"({len(authors)} authors)", file=sys.stderr)
     time.sleep(2)
 BIB = "\n".join(out) + "\n" + EXTRA
