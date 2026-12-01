@@ -56,6 +56,7 @@ ARXIV = {
     "liu2024formalizing": "2310.12815",
     "evtimov2025wasp": "2504.18575",
     "egashira2025mindthegap": "2505.23786",
+    "patil2023gorilla": "2305.15334",
 }
 EXTRA = r"""
 @misc{uzo2026capable,
@@ -70,6 +71,14 @@ EXTRA = r"""
   author = {{ggml-org}},
   year = {2026},
   howpublished = {\url{https://github.com/ggml-org/llama.cpp}}
+}
+@misc{grattafiori2024llama3,
+  title = {{The Llama 3 Herd of Models}},
+  author = {Grattafiori, Aaron and others},
+  year = {2024},
+  howpublished = {arXiv:2407.21783},
+  eprint = {2407.21783},
+  archivePrefix = {arXiv}
 }
 @misc{qwen35,
   title = {{Qwen3.5-9B} model card},
