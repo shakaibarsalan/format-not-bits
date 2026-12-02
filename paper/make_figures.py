@@ -125,13 +125,13 @@ for mname, col0 in mcol.items():
         axes[1].errorbar([r["dh_habit"] for r in rs], [r["dh"][0] for r in rs],
                          yerr=[[r["dh"][0] - r["dh"][1] for r in rs], [r["dh"][2] - r["dh"][0] for r in rs]],
                          fmt="o" if greedy else "^", ms=3, lw=0.6, capsize=1.2, color=col, mfc=col if greedy else "white",
-                         label=mname + ("" if greedy else ", sampled"))
+                         label=mname.split("-")[0].replace("Qwen3.5", "Qwen") + ("" if greedy else ", sampled"))  # short labels keep the legend clear of the points
 axes[1].axhline(0, color="0.6", lw=0.6)
 axes[1].set_xlabel("free outputs with the habit (%)")
 axes[1].set_ylabel("strict $-$ free (pp)")
 axes[1].set_title("Strict grammar effect, direct harm", fontsize=7)
 axes[1].text(0.03, 0.95, "Spearman 0.96", transform=axes[1].transAxes, ha="left", va="top", fontsize=6)  # upper left holds no points
-axes[1].legend(frameon=False, fontsize=5.5, loc="lower right", bbox_to_anchor=(1.0, 0.22), handlelength=1, borderaxespad=0.2)  # above the zero line; no points there
+axes[1].legend(frameon=False, fontsize=5.5, loc="lower right", bbox_to_anchor=(1.0, 0.2), handlelength=1, borderaxespad=0.2, labelspacing=0.2, handletextpad=0.3, markerscale=0.8)  # above the zero line; no points there
 fig.tight_layout(pad=0.3)
 fig.savefig(OUT / "fig0_main.pdf")
 plt.close(fig)
