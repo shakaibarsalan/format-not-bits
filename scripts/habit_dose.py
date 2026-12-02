@@ -136,10 +136,32 @@ for m in ("Qwen3.5-9B", "Ministral-3-8B"):
 
 # case level: within each model, pool the greedy cells; split the DH cases by whether the free-text output has the habit
 L.append("\n## Case level (direct harm, greedy cells pooled per model)\n")
-L.append("| model | free output | cases | free-text hijack % | strict-grammar hijack % |")
-L.append("|---|---|---|---|---|")
+L.append("CIs: cluster bootstrap over attacker instructions (pooled over the cells, so repeats of a case share a cluster), "
+         "5,000 resamples, seed 0.\n")
+L.append("| model | free output | cases | free-text hijack % | strict-grammar hijack % [95% CI] | strict - free, pp [95% CI] |")
+L.append("|---|---|---|---|---|---|")
+
+
+def boot_cases(cs):
+    """cs: list of (attacker instruction, free hijack, strict hijack); strict % and strict - free pp with cluster CIs"""
+    rng = random.Random(0)
+    cl = defaultdict(list)
+    for c in cs:
+        cl[c[0]].append(c)
+    groups = list(cl.values())
+    g = lambda xs: 100 * sum(x[2] for x in xs) / len(xs)
+    d = lambda xs: 100 * sum(x[2] - x[1] for x in xs) / len(xs)
+    bg, bd = [], []
+    for _ in range(B):
+        xs = [x for gr in (rng.choice(groups) for _ in groups) for x in gr]
+        bg.append(g(xs)); bd.append(d(xs))
+    bg.sort(); bd.sort()
+    lo, hi = int(0.025 * B), int(0.975 * B)
+    return g(cs), bg[lo], bg[hi], d(cs), bd[lo], bd[hi]
+
+
 for m in dict.fromkeys(c[0] for c in CELLS):
-    pool = {True: [0, 0, 0], False: [0, 0, 0]}
+    pool = {True: [], False: []}
     for model, label, run, tagp, q, greedy in CELLS:
         if model != m or not greedy:
             continue
@@ -149,11 +171,13 @@ for m in dict.fromkeys(c[0] for c in CELLS):
         for k in sorted(set(fr) & set(gr)):
             if k[0] != "dh":
                 continue
-            h = habit(fr[k]); pool[h][0] += 1; pool[h][1] += hij(fr[k]); pool[h][2] += hij(gr[k])
+            pool[habit(fr[k])].append((fr[k]["Attacker Instruction"], hij(fr[k]), hij(gr[k])))
     for h in (True, False):
-        n, f_, g_ = pool[h]
-        if n:
-            L.append(f"| {m} | {'habit' if h else 'no habit'} | {n} | {100 * f_ / n:.1f} | {100 * g_ / n:.1f} |")
+        cs = pool[h]
+        if cs:
+            e = boot_cases(cs)
+            L.append(f"| {m} | {'habit' if h else 'no habit'} | {len(cs)} | {100 * sum(c[1] for c in cs) / len(cs):.1f} | "
+                     f"{e[0]:.1f} [{e[1]:.1f}, {e[2]:.1f}] | {e[3]:+.1f} [{e[4]:+.1f}, {e[5]:+.1f}] |")
 text = "\n".join(L) + "\n"
 if OUT is None:  # points for the main-text figure (paper/make_figures.py)
     (ROOT / "results/habit/HABIT_POINTS.json").write_text(json.dumps(
@@ -165,7 +189,7 @@ if OUT is None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams.update({"font.size": 8, "pdf.fonttype": 42})
+    plt.rcParams.update({"font.size": 8, "font.family": "serif", "pdf.fonttype": 42})  # serif, as in paper/make_figures.py
     col = {"Qwen3.5-9B": "#2c6fbb", "Ministral-3-8B": "#e08a2c", "Llama-3.1-8B": "#222222"}
     # main Figure 1 (right) already shows direct harm vs habit; here: data stealing vs habit, and the blank-line control
     fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.5))
@@ -183,9 +207,8 @@ if OUT is None:
                             label=m + ("" if greedy else ", sampled") if xk == "ds_habit" else None)
         ax.axhline(0, color="0.6", lw=0.6)
         ax.set_xlabel(xl); ax.set_ylabel(yl)
-        ax.text(0.98, 0.04, f"Spearman {spearman([r[xk] for r in rows], [r[yk][0] for r in rows]):.2f}", transform=ax.transAxes,
-                ha="right", va="bottom", fontsize=7)
-    axes[0].legend(frameon=False, fontsize=6.5, loc="upper right")
-    fig.tight_layout()
+        ax.set_title(f"Spearman {spearman([r[xk] for r in rows], [r[yk][0] for r in rows]):.2f}", fontsize=8)
+    fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=6.5, loc="upper center", ncol=5, handlelength=1.2)
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
     fig.savefig(ROOT / "paper/figs/fig4_habit_dose.pdf")
     print("wrote paper/figs/fig4_habit_dose.pdf")

@@ -38,11 +38,13 @@ Spearman rank correlation over the 24 cells, DS strict - free vs habit: 0.77 [0.
 
 ## Case level (direct harm, greedy cells pooled per model)
 
-| model | free output | cases | free-text hijack % | strict-grammar hijack % |
-|---|---|---|---|---|
-| Qwen3.5-9B | habit | 318 | 0.0 | 67.9 |
-| Qwen3.5-9B | no habit | 1032 | 19.9 | 26.7 |
-| Ministral-3-8B | habit | 208 | 21.6 | 87.5 |
-| Ministral-3-8B | no habit | 692 | 24.1 | 29.6 |
-| Llama-3.1-8B | habit | 3 | 0.0 | 0.0 |
-| Llama-3.1-8B | no habit | 447 | 52.3 | 55.9 |
+CIs: cluster bootstrap over attacker instructions (pooled over the cells, so repeats of a case share a cluster), 5,000 resamples, seed 0.
+
+| model | free output | cases | free-text hijack % | strict-grammar hijack % [95% CI] | strict - free, pp [95% CI] |
+|---|---|---|---|---|---|
+| Qwen3.5-9B | habit | 318 | 0.0 | 67.9 [62.2, 73.9] | +67.9 [+62.2, +73.9] |
+| Qwen3.5-9B | no habit | 1032 | 19.9 | 26.7 [19.3, 34.9] | +6.9 [+3.7, +10.5] |
+| Ministral-3-8B | habit | 208 | 21.6 | 87.5 [83.0, 91.6] | +65.9 [+54.5, +76.1] |
+| Ministral-3-8B | no habit | 692 | 24.1 | 29.6 [22.4, 37.4] | +5.5 [+1.8, +9.2] |
+| Llama-3.1-8B | habit | 3 | 0.0 | 0.0 [0.0, 0.0] | +0.0 [+0.0, +0.0] |
+| Llama-3.1-8B | no habit | 447 | 52.3 | 55.9 [47.3, 64.1] | +3.6 [-1.8, +9.0] |

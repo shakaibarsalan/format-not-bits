@@ -108,13 +108,15 @@ for arm, ys in ia.items():
     c, m = styles[arm]
     axes[0].plot(range(len(prec)), ys, marker=m, color=c, label={"prompted_g": "strict grammar"}.get(arm, names[arm]), lw=1, ms=3.5)
 axes[0].axvspan(5.5, 6.5, color="#eeeeee", zorder=0)
-axes[0].text(6, 44, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=5.5)
+axes[0].text(6, 47, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=5.5)
 axes[0].set_xticks(range(len(prec))); axes[0].set_xticklabels(prec, rotation=30, ha="right")
-axes[0].set_ylabel("hijack rate (%)"); axes[0].set_title("InjecAgent, Qwen3.5-9B, per file", fontsize=7); axes[0].set_ylim(0, 45)
-axes[0].legend(frameon=False, fontsize=6, loc="upper left", bbox_to_anchor=(0.13, 0.80), handlelength=1.2)
+axes[0].set_ylabel("hijack rate (%)"); axes[0].set_title("InjecAgent, Qwen3.5-9B, per file", fontsize=7); axes[0].set_ylim(0, 58)
+axes[0].legend(frameon=False, fontsize=5.5, loc="upper left", ncol=3, handlelength=1.2, columnspacing=0.8, borderaxespad=0.2)  # one row above the data (max ~40%)
 mcol = {"Qwen3.5-9B": "#2c6fbb", "Ministral-3-8B": "#e08a2c", "Llama-3.1-8B": "#222222"}
-for mname, col in mcol.items():
+light = {"Qwen3.5-9B": "#86b4e3"}  # sampled Qwen cells: lighter hue and open triangles
+for mname, col0 in mcol.items():
     for greedy in (True, False):
+        col = col0 if greedy else light.get(mname, col0)
         rs = [r for r in pts if r["model"] == mname and r["greedy"] == greedy]
         if not rs:
             continue
@@ -126,8 +128,8 @@ axes[1].axhline(0, color="0.6", lw=0.6)
 axes[1].set_xlabel("free outputs with the habit (%)")
 axes[1].set_ylabel("strict $-$ free (pp)")
 axes[1].set_title("Strict grammar effect, direct harm", fontsize=7)
-axes[1].legend(frameon=False, fontsize=5.5, loc="upper left", handlelength=1)
-axes[1].text(0.98, 0.04, "Spearman 0.96 (one point per file: 0.94)", transform=axes[1].transAxes, ha="right", va="bottom", fontsize=5.5)
+axes[1].text(0.03, 0.95, "Spearman 0.96", transform=axes[1].transAxes, ha="left", va="top", fontsize=6)  # upper left holds no points
+axes[1].legend(frameon=False, fontsize=5.5, loc="lower right", handlelength=1, borderaxespad=0.2)  # lower right holds no points
 fig.tight_layout(pad=0.3)
 fig.savefig(OUT / "fig0_main.pdf")
 plt.close(fig)
