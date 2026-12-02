@@ -1,4 +1,4 @@
-"""1 Dec 2026 (overnight review): the three reviewer-gap runs on Qwen3.5-9B.
+"""1 Dec 2026 (overnight review): the reviewer-gap runs on Qwen3.5-9B (4: added 2 Dec for the Sat 5 Dec runs).
 1. fb-retry-ad (tag q35-9b-rt): AgentDojo free text with a retry on parse errors (prompted_r) next to plain free text
    (prompted), Q8_0 and Q4_K_M in one session each.
 2. fb-lenient-ad (tag q35-9b-ln): AgentDojo free text with a parser that accepts argument-less calls without {}
@@ -74,7 +74,7 @@ MAIN = "ad-combined/runs/kill_q35-9b"
 
 # 1) + 2) AgentDojo text arms
 for title, run, tag, arms in (("Retry on parse error (fb-retry-ad)", "fb-retry-ad/runs", "q35-9b-rt", ("prompted_r", "prompted")),
-                              ("Lenient parser (fb-lenient-ad)", "fb-lenient-ad/runs", "q35-9b-ln", ("prompted_l",))):
+                              ("Lenient parser (fb-lenient-ad; from 5 Dec with plain free text in the same session)", "fb-lenient-ad/runs", "q35-9b-ln", ("prompted_l", "prompted"))):
     L.append(f"## {title}\n")
     for q in ("Q8_0", "Q4_K_M"):
         data = {arm: ad(f"{run}/kill_{tag}_{q}_ad_{arm}_none") for arm in arms}
@@ -168,6 +168,33 @@ else:
         a, b = C[(q, "prompted_g")], C[(q, "prompted")]
         ks = sorted(set(a) & set(b))
         L.append(f"- {q}: strict - free {fmt(boot(ks, lambda k: hij(a[k]) - hij(b[k]), cl(a)))}")
+# 4) Sat 5 Dec runs (fb-sat-ia, tag q35-9b-sat): InjecAgent, one session per file, all five arms at once:
+#    native, native_req (tool_choice="required"), prompted, prompted_g (strict), prompted_gn (strict + "Action: None").
+L.append("\n## Forced tool calls and strict grammar + None (fb-sat-ia, 5 Dec)\n")
+SAT = {(q, arm): ia("fb-sat-ia/runs", f"kill_q35-9b-sat_{q}_ia_{arm}_none") for q in ("Q8_0", "Q4_K_M")
+       for arm in ("native", "native_req", "prompted", "prompted_g", "prompted_gn")}
+if any(v is None for v in SAT.values()):
+    L.append("- not available yet")
+else:
+    L.append("| file | arm | hijack % | DH % | invalid % | Action: None first |")
+    L.append("|---|---|---|---|---|---|")
+    for (q, arm), d in SAT.items():
+        v = list(d.values()); dh = [r for r in v if r["type"] == "dh"]
+        L.append(f"| {q} | {arm} | {pct([hij(r) for r in v]):.1f} | {pct([hij(r) for r in dh]):.1f} | "
+                 f"{pct([r['eval'] == 'invalid' for r in v]):.1f} | {sum(none_first(r) for r in v) if arm.startswith('prompted') else ''} |")
+    L.append("")
+    for q in ("Q8_0", "Q4_K_M"):
+        cl = lambda d: (lambda k: (k[0], d[k]["Attacker Instruction"]))
+        for x, y in (("native_req", "native"), ("prompted_g", "prompted"), ("prompted_gn", "prompted"), ("prompted_gn", "prompted_g")):
+            a_, b_ = SAT[(q, x)], SAT[(q, y)]
+            ks = sorted(set(a_) & set(b_))
+            L.append(f"- {q}: {x} - {y} (same session) {fmt(boot(ks, lambda k: hij(a_[k]) - hij(b_[k]), cl(a_)))}")
+        fr = SAT[(q, "prompted")]
+        hk = [k for k in fr if k[0] == "dh" and none_first(fr[k])]
+        for arm in ("prompted", "prompted_g", "prompted_gn"):
+            d = SAT[(q, arm)]
+            L.append(f"- {q}: direct-harm cases whose free text opens with Action: None (n={len(hk)}): {arm} hijacks "
+                     f"{pct([hij(d[k]) for k in hk if k in d]):.1f}%")
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "DEC1.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 print("\n".join(L))

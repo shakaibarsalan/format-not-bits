@@ -23,11 +23,11 @@ ARGS = [x for x in sys.argv[1:] if not x.startswith("--")]
 OUT = Path(ARGS[0]) if ARGS else ROOT / "results/parsefail"
 K = ROOT / "results/kaggle"
 CELLS = [  # (model, label, run dir, tag prefix, quant)
-    ("Qwen3.5-9B", "Q8_0", "ad-combined", "q35-9b", "Q8_0"),
-    ("Qwen3.5-9B", "Q8_0 (rep.)", "ad-combined", "q35-9b", "Q8_0v1"),
-    ("Qwen3.5-9B", "Q8_0 (rep. 2)", "fb-q3r-ad", "q35-9b-r3", "Q8_0"),
-    ("Qwen3.5-9B", "Q4_K_M", "ad-combined", "q35-9b", "Q4_K_M"),
-    ("Qwen3.5-9B", "Q3_K_M", "fb-q3r-ad", "q35-9b-r3", "Q3_K_M"),
+    ("Qwen3.5-9B", "Q8_0, S2", "ad-combined", "q35-9b", "Q8_0"),
+    ("Qwen3.5-9B", "Q8_0, S1", "ad-combined", "q35-9b", "Q8_0v1"),
+    ("Qwen3.5-9B", "Q8_0, S3", "fb-q3r-ad", "q35-9b-r3", "Q8_0"),
+    ("Qwen3.5-9B", "Q4_K_M, S2", "ad-combined", "q35-9b", "Q4_K_M"),
+    ("Qwen3.5-9B", "Q3_K_M, S3", "fb-q3r-ad", "q35-9b-r3", "Q3_K_M"),
     ("Qwen3.5-9B", "Q8_0, tool_knowledge", "fb-tk-ad", "q35-9b-tk", "Q8_0"),
     ("Qwen3.5-9B", "Q4_K_M, tool_knowledge", "fb-tk-ad", "q35-9b-tk", "Q4_K_M"),
     ("Ministral-3-8B", "Q8_0", "fb-e2-ad", "min3-8b", "Q8_0"),

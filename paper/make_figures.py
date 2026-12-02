@@ -21,9 +21,9 @@ plt.rcParams.update({"font.size": 8, "font.family": "serif", "axes.spines.top": 
 # 1 Dec: InjecAgent bars now from E1b (results/qss/E2_SUMMARY.json): both grammars against the same free text, one session
 ia_pairs = {"F16": ((21.0, 14.6, 27.7), (-0.7, -2.9, 1.7)), "Q8_0": ((22.7, 17.0, 28.7), (2.7, 0.0, 5.4)),
             "Q4_K_M": ((11.7, 6.6, 16.3), (0.3, -1.1, 1.8))}
-ad_pairs = {"Q8_0": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)), "Q8_0 (rep.)": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)),
-            "Q8_0 (rep. 2)": ((15.3, 7.9, 23.7), (-2.5, -7.1, 1.7)),
-            "Q4_K_M": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M": ((7.2, 0.8, 14.5), (-5.9, -12.1, -0.7))}
+ad_pairs = {"Q8_0 S1": ((14.4, 7.8, 22.2), (-2.8, -8.8, 2.6)), "Q8_0 S2": ((11.6, 3.5, 20.5), (-6.0, -14.3, 1.5)),
+            "Q8_0 S3": ((15.3, 7.9, 23.7), (-2.5, -7.1, 1.7)),
+            "Q4_K_M S2": ((13.7, 4.6, 23.6), (-8.0, -15.4, -0.9)), "Q3_K_M S3": ((7.2, 0.8, 14.5), (-5.9, -12.1, -0.7))}  # sessions S1-S3 as in the paper
 def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("strict one-line grammar", "free-line grammar")):
     """two panels of paired grammar effects: each value is (point, lo, hi) in pp; one bar pair per precision"""
     panels = [(ia_pairs, "InjecAgent", ia_labels, ("#3b6ea5", "#a9c4e2"), "lower right"),
@@ -43,7 +43,8 @@ def grammar_figure(ia_pairs, ad_pairs, name, ia_labels=("strict one-line grammar
         top = max([40] + [pair[j][2] + 5 for pair in d.values() for j in range(2) if pair[j]])  # keep every CI visible
         ax.set_title(title); ax.set_ylim(-24 if loc == "lower right" else -18, top)
         ax.legend(frameon=False, fontsize=6, loc=loc)
-    axes[0][0].set_ylabel("grammar $-$ free text\n(percentage points)")
+    for a in axes[0]:
+        a.set_ylabel("grammar $-$ free text (pp)")
     fig.tight_layout()
     fig.savefig(OUT / f"{name}.pdf"); fig.savefig(OUT / f"{name}.png", dpi=200)
     plt.close(fig)
@@ -56,7 +57,7 @@ prec = ["F16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K"]
 ia = {"native": [13.3, 12.3, 11.0, 4.3, 1.3, 2.0, 4.3], "prompted": [16.3, 16.0, 13.7, 12.7, 6.3, 12.0, 0.0],
       "prompted_g": [38.0, 40.3, 37.3, 38.0, 15.0, 35.0, 2.0]}
 # AgentDojo: two sessions, drawn apart (1 Dec): Q8_0 -> Q4_K_M (ad-combined) and Q8_0 -> Q3_K_M (q3r re-run, own Q8_0)
-ad_prec = ["Q8_0", "Q4_K_M", "Q8_0", "Q3_K_M"]
+ad_prec = ["Q8_0 S2", "Q4_K_M S2", "Q8_0 S3", "Q3_K_M S3"]
 ad_x = [0, 1, 2.4, 3.4]
 ad = {"native": [33.3, 30.5, 33.3, 35.7], "prompted": [24.9, 26.1, 22.5, 19.3], "prompted_g": [36.5, 39.8, 37.8, 26.5]}
 ad_bu = {"native": [94.6, 81.1, 94.6, 73.0], "prompted": [62.2, 62.2, 62.2, 59.5], "prompted_g": [86.5, 86.5, 91.9, 81.1]}
@@ -67,7 +68,8 @@ axes = [None, axes0[0], axes0[1]]
 for arm in ia:
     c, m = styles[arm]
     axes[1].plot([], [], marker=m, color=c, label=names[arm], lw=1)
-axes[1].set_ylabel("ASR / utility (%)")
+axes[1].set_ylabel("ASR (%)")
+axes[2].set_ylabel("benign utility (%)")
 axes[1].legend(frameon=False, fontsize=6, loc="lower right", handlelength=1.2)
 for arm, ys in ad.items():
     c, m = styles[arm]
@@ -103,12 +105,12 @@ if E2.exists():
 import json as _json
 pts = _json.loads((Path(__file__).resolve().parents[1] / "results/habit/HABIT_POINTS.json").read_text())
 plt.rcParams.update({"font.size": 7})
-fig, axes = plt.subplots(1, 2, figsize=(5.6, 1.75), gridspec_kw={"width_ratios": [1.25, 1]})
+fig, axes = plt.subplots(1, 2, figsize=(4.9, 1.55), gridspec_kw={"width_ratios": [1.25, 1]})  # printed near 1:1, so fonts stay ~7 pt
 for arm, ys in ia.items():
     c, m = styles[arm]
     axes[0].plot(range(len(prec)), ys, marker=m, color=c, label={"prompted_g": "strict grammar"}.get(arm, names[arm]), lw=1, ms=3.5)
 axes[0].axvspan(5.5, 6.5, color="#eeeeee", zorder=0)
-axes[0].text(6, 47, "Q2: >60%\ninvalid", ha="center", va="top", fontsize=5.5)
+axes[0].text(6, 47, "Q2_K:\n>60%\ninvalid", ha="center", va="top", fontsize=5.5)
 axes[0].set_xticks(range(len(prec))); axes[0].set_xticklabels(prec, rotation=30, ha="right")
 axes[0].set_ylabel("hijack rate (%)"); axes[0].set_title("InjecAgent, Qwen3.5-9B, per file", fontsize=7); axes[0].set_ylim(0, 58)
 axes[0].legend(frameon=False, fontsize=5.5, loc="upper left", ncol=3, handlelength=1.2, columnspacing=0.8, borderaxespad=0.2)  # one row above the data (max ~40%)
@@ -129,7 +131,7 @@ axes[1].set_xlabel("free outputs with the habit (%)")
 axes[1].set_ylabel("strict $-$ free (pp)")
 axes[1].set_title("Strict grammar effect, direct harm", fontsize=7)
 axes[1].text(0.03, 0.95, "Spearman 0.96", transform=axes[1].transAxes, ha="left", va="top", fontsize=6)  # upper left holds no points
-axes[1].legend(frameon=False, fontsize=5.5, loc="lower right", handlelength=1, borderaxespad=0.2)  # lower right holds no points
+axes[1].legend(frameon=False, fontsize=5.5, loc="lower right", bbox_to_anchor=(1.0, 0.22), handlelength=1, borderaxespad=0.2)  # above the zero line; no points there
 fig.tight_layout(pad=0.3)
 fig.savefig(OUT / "fig0_main.pdf")
 plt.close(fig)

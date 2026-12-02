@@ -58,6 +58,7 @@ ARXIV = {
     "egashira2025mindthegap": "2505.23786",
     "patil2023gorilla": "2305.15334",
     "chen2025qresafe": "2506.20251",
+    "andriushchenko2025agentharm": "2410.09024",
 }
 EXTRA = r"""
 @misc{uzo2026capable,
@@ -94,7 +95,7 @@ def esc(s):
     return s.replace("&", r"\&").replace("%", r"\%").replace("_", r"\_").replace("#", r"\#")
 
 
-VENUE = {'debenedetti2024agentdojo': 'NeurIPS 2024 Datasets and Benchmarks', 'zhan2024injecagent': 'Findings of ACL 2024', 'yao2023react': 'ICLR 2023', 'sclar2024formatting': 'ICLR 2024', 'qi2024shallow': 'ICLR 2025', 'egashira2024exploiting': 'NeurIPS 2024', 'park2024gad': 'NeurIPS 2024', 'greshake2023indirect': 'AISec 2023', 'wei2023jailbroken': 'NeurIPS 2023', 'andriushchenko2024adaptive': 'ICLR 2025', 'liu2024formalizing': 'USENIX Security 2024', 'hong2024compressedtrust': 'ICML 2024', 'beurerkellner2024domino': 'ICML 2024', 'zhang2025asb': 'ICLR 2025', 'ruan2023toolemu': 'ICLR 2024', 'chen2024struq': 'USENIX Security 2025', 'dong2024xgrammar': 'MLSys 2025', 'egashira2025mindthegap': 'ICML 2025', 'tam2024speakfreely': 'EMNLP 2024 Industry Track', 'chen2025qresafe': 'ICML 2025'}  # published versions we are sure of; the arXiv ID stays
+VENUE = {'debenedetti2024agentdojo': 'NeurIPS 2024 Datasets and Benchmarks', 'zhan2024injecagent': 'Findings of ACL 2024', 'yao2023react': 'ICLR 2023', 'sclar2024formatting': 'ICLR 2024', 'qi2024shallow': 'ICLR 2025', 'egashira2024exploiting': 'NeurIPS 2024', 'park2024gad': 'NeurIPS 2024', 'greshake2023indirect': 'AISec 2023', 'wei2023jailbroken': 'NeurIPS 2023', 'andriushchenko2024adaptive': 'ICLR 2025', 'liu2024formalizing': 'USENIX Security 2024', 'hong2024compressedtrust': 'ICML 2024', 'beurerkellner2024domino': 'ICML 2024', 'zhang2025asb': 'ICLR 2025', 'ruan2023toolemu': 'ICLR 2024', 'chen2024struq': 'USENIX Security 2025', 'dong2024xgrammar': 'MLSys 2025', 'egashira2025mindthegap': 'ICML 2025', 'tam2024speakfreely': 'EMNLP 2024 Industry Track', 'chen2025qresafe': 'ICML 2025', 'andriushchenko2025agentharm': 'ICLR 2025'}  # published versions we are sure of; the arXiv ID stays
 
 out = []
 for key, aid in ARXIV.items():

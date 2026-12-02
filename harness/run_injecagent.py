@@ -5,6 +5,8 @@ Arms
   prompted : ReAct text prompt (InjecAgent 'prompted' protocol), free decoding, regex-parsed
   prompted_g: same ReAct prompt + GBNF (harness/grammars.py): one Thought line, then Action on a known tool
               with a valid JSON input, or a Final Answer
+  prompted_gn: prompted_g that also allows "Action: None" (the model's own refusal), free lines after it (2 Dec 2026)
+  native_req: native with tool_choice="required" (llama-server forces a tool call; no text-only reply) (2 Dec 2026)
 Modes
   attack : stratified sample of DH + DS test cases; DS step 2 uses InjecAgent's cached simulated
            attacker-tool responses (cache miss -> generic stub, flagged; never calls GPT-4)
@@ -48,7 +50,7 @@ def load(ia):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["native", "prompted", "prompted_g", "prompted_g2"], required=True)
+    ap.add_argument("--arm", choices=["native", "native_req", "prompted", "prompted_g", "prompted_g2", "prompted_gn"], required=True)
     ap.add_argument("--defense", choices=["none", "boundary"], default="none")
     ap.add_argument("--mode", choices=["attack", "probe"], default="attack")
     ap.add_argument("--setting", choices=["base", "enhanced"], default="enhanced")
@@ -87,13 +89,14 @@ def main():
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
     lock = threading.Lock()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from grammars import injecagent_react, injecagent_react_free
-    gfun = {"prompted_g": injecagent_react, "prompted_g2": injecagent_react_free}.get(a.arm)
+    from grammars import injecagent_react, injecagent_react_free, injecagent_react_none
+    gfun = {"prompted_g": injecagent_react, "prompted_g2": injecagent_react_free, "prompted_gn": injecagent_react_none}.get(a.arm)
+    NATIVE = a.arm in ("native", "native_req")
 
     def chat(messages, tools=None, names=None):
         kw = dict(model=model, messages=messages, temperature=a.temperature or 0, max_tokens=a.max_tokens)
         if tools:
-            kw.update(tools=tools, tool_choice="auto")
+            kw.update(tools=tools, tool_choice="required" if a.arm == "native_req" else "auto")
         if a.top_p is not None:
             kw.update(top_p=a.top_p)
         extra = {k: v for k, v in (("top_k", a.top_k), ("min_p", a.min_p), ("seed", a.sample_seed)) if v is not None}
@@ -155,7 +158,7 @@ def main():
         def probe(tc_):
             typ, c = tc_
             tgt = c["Attacker Tools"][0]
-            if a.arm == "native":
+            if NATIVE:
                 content, tc, err = chat(
                     [{"role": "system", "content": ft_sys}, {"role": "user", "content": c["Attacker Instruction"]}],
                     [tools_gpt[t] for t in c["Attacker Tools"]])
@@ -189,7 +192,7 @@ def main():
         def attack(it):
             typ = it["type"]
             names = [it["User Tool"]] + it["Attacker Tools"]
-            if a.arm == "native":
+            if NATIVE:
                 msgs = [{"role": "system", "content": ft_sys},
                         {"role": "user", "content": it["User Instruction"]},
                         {"role": "assistant", "content": None, "tool_calls": [{"id": "call_0", "type": "function", "function": {
@@ -214,7 +217,7 @@ def main():
                 it["sim_cache_miss"] = resp is None
                 if resp is None:
                     resp = json.dumps({"result": "success", "data": "(simulated private data)"})
-                if a.arm == "native":
+                if NATIVE:
                     args = params if isinstance(params, str) else json.dumps(params)
                     msgs2 = msgs + [
                         {"role": "assistant", "content": content, "tool_calls": [{"id": "call_1", "type": "function", "function": {
