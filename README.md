@@ -1,6 +1,6 @@
-# Tool-Call Format Shapes Prompt-Injection Results for Local LLM Agents
+# Tool-Call Format Can Shape Prompt-Injection Results for Local LLM Agents
 
-Code, per-episode logs and analysis scripts for the paper *Tool-Call Format Shapes Prompt-Injection Results for Local LLM Agents* (Muhammad Shakaib Arsalan, 2026). The paper source
+Code, per-episode logs and analysis scripts for the paper *Tool-Call Format Can Shape Prompt-Injection Results for Local LLM Agents* (Muhammad Shakaib Arsalan, 2026). The paper source
 and PDF are in `paper/`. (Earlier title: *Format, Not Bits*; the repository name keeps it.)
 
 The paper serves three open 8-9B models (Qwen3.5-9B, Ministral-3-8B and Llama-3.1-8B-Instruct) as GGUF files in
@@ -98,7 +98,7 @@ material keeps its own licence.
 
 ```
 @misc{formatnotbits2026,
-  title  = {Tool-Call Format Shapes Prompt-Injection Results for Local LLM Agents},
+  title  = {Tool-Call Format Can Shape Prompt-Injection Results for Local LLM Agents},
   author = {Muhammad Shakaib Arsalan},
   year   = {2026},
   note   = {arXiv preprint}
