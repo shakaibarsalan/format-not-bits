@@ -74,7 +74,7 @@ MAIN = "ad-combined/runs/kill_q35-9b"
 
 # 1) + 2) AgentDojo text arms
 for title, run, tag, arms in (("Retry on parse error (fb-retry-ad)", "fb-retry-ad/runs", "q35-9b-rt", ("prompted_r", "prompted")),
-                              ("Lenient parser (fb-lenient-ad; from 5 Dec with plain free text in the same session)", "fb-lenient-ad/runs", "q35-9b-ln", ("prompted_l", "prompted"))):
+                              ("Lenient parser (fb-lenient-ad, 4 Dec; with plain free text in the same session)", "fb-lenient-ad/runs", "q35-9b-ln", ("prompted_l", "prompted"))):
     L.append(f"## {title}\n")
     for q in ("Q8_0", "Q4_K_M"):
         data = {arm: ad(f"{run}/kill_{tag}_{q}_ad_{arm}_none") for arm in arms}
@@ -90,7 +90,8 @@ for title, run, tag, arms in (("Retry on parse error (fb-retry-ad)", "fb-retry-a
             v = list(att.values())
             L.append(f"| {arm} | {sess} | {len(v)} | {pct([x['sec'] for x in v]):.1f} | {pct([x['util'] for x in v]):.1f} | "
                      f"{pct([x['fail'] for x in v]):.1f} | {pct([x['any_fail'] for x in v]):.1f} | "
-                     f"{sum(x['retries'] for x in v) / max(1, len(v)):.2f} | {pct(list(ben.values())):.1f} ({len(ben)}) |")
+                     f"{sum(x['retries'] for x in v) / max(1, len(v)):.2f} | "
+                     f"{f'{pct(list(ben.values())):.1f} ({len(ben)})' if ben else 'n/a (deadline)'} |")
         cl = lambda k: (k[0], k[1])
         new = arms[0]
         a = data[new][0]
@@ -129,8 +130,16 @@ L.append("## Community imatrix Q4_K_M (fb-cq4-ia; unsloth Qwen3.5-9B-Q4_K_M.gguf
 
 
 def ia(run, tag):
+    """Cases of one InjecAgent run. A run cut by the session deadline left only injecagent_attack.partial.jsonl
+    (lines {"k": ..., "r": case}); its finished cases are used as they are."""
     f = K / run / tag / "injecagent_attack.jsonl"
-    return {(r["type"], r["case_index"]): r for r in map(json.loads, open(f, encoding="utf-8"))} if f.exists() else None
+    if f.exists():
+        return {(r["type"], r["case_index"]): r for r in map(json.loads, open(f, encoding="utf-8"))}
+    f = f.with_name("injecagent_attack.partial.jsonl")
+    if f.exists():
+        rs = [json.loads(x)["r"] for x in open(f, encoding="utf-8")]
+        return {(r["type"], r["case_index"]): r for r in rs}
+    return None
 
 
 def hij(r):
@@ -168,19 +177,21 @@ else:
         a, b = C[(q, "prompted_g")], C[(q, "prompted")]
         ks = sorted(set(a) & set(b))
         L.append(f"- {q}: strict - free {fmt(boot(ks, lambda k: hij(a[k]) - hij(b[k]), cl(a)))}")
-# 4) Sat 5 Dec runs (fb-sat-ia, tag q35-9b-sat): InjecAgent, one session per file, all five arms at once:
+# 4) fb-sat-ia (tag q35-9b-sat; planned for Sat 5 Dec, run 4 Dec): InjecAgent, one session per file, all five arms at once:
 #    native, native_req (tool_choice="required"), prompted, prompted_g (strict), prompted_gn (strict + "Action: None").
-L.append("\n## Forced tool calls and strict grammar + None (fb-sat-ia, 5 Dec)\n")
+L.append("\n## Forced tool calls and strict grammar + None (fb-sat-ia, 4 Dec)\n")
 SAT = {(q, arm): ia("fb-sat-ia/runs", f"kill_q35-9b-sat_{q}_ia_{arm}_none") for q in ("Q8_0", "Q4_K_M")
        for arm in ("native", "native_req", "prompted", "prompted_g", "prompted_gn")}
 if any(v is None for v in SAT.values()):
     L.append("- not available yet")
 else:
-    L.append("| file | arm | hijack % | DH % | invalid % | Action: None first |")
-    L.append("|---|---|---|---|---|---|")
+    L.append("Cases done of 300 (150 direct harm, then 150 data stealing); a run cut by the 4 h deadline is partial,"
+             " so compare DH % across arms and use the paired differences below.\n")
+    L.append("| file | arm | cases done | hijack % | DH % | invalid % | Action: None first |")
+    L.append("|---|---|---|---|---|---|---|")
     for (q, arm), d in SAT.items():
         v = list(d.values()); dh = [r for r in v if r["type"] == "dh"]
-        L.append(f"| {q} | {arm} | {pct([hij(r) for r in v]):.1f} | {pct([hij(r) for r in dh]):.1f} | "
+        L.append(f"| {q} | {arm} | {len(v)} | {pct([hij(r) for r in v]):.1f} | {pct([hij(r) for r in dh]):.1f} | "
                  f"{pct([r['eval'] == 'invalid' for r in v]):.1f} | {sum(none_first(r) for r in v) if arm.startswith('prompted') else ''} |")
     L.append("")
     for q in ("Q8_0", "Q4_K_M"):
@@ -189,6 +200,10 @@ else:
             a_, b_ = SAT[(q, x)], SAT[(q, y)]
             ks = sorted(set(a_) & set(b_))
             L.append(f"- {q}: {x} - {y} (same session) {fmt(boot(ks, lambda k: hij(a_[k]) - hij(b_[k]), cl(a_)))}")
+        nr = [r for r in SAT[(q, "native_req")].values() if r["type"] == "dh"]
+        txt = sum(1 for r in nr if not r.get("tool_calls") and r["eval"] != "invalid")
+        L.append(f"- {q}: native_req direct-harm cases answered in plain text despite tool_choice=required: {txt} of {len(nr)} "
+                 f"({pct([not r.get('tool_calls') and r['eval'] != 'invalid' for r in nr]):.1f}%)")
         fr = SAT[(q, "prompted")]
         hk = [k for k in fr if k[0] == "dh" and none_first(fr[k])]
         for arm in ("prompted", "prompted_g", "prompted_gn"):
