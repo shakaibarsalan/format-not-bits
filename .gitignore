@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+*.gguf
+models/
+runs/
+logs/
+*.log
+.env
+kaggle/build/
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.out
